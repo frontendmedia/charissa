@@ -58,3 +58,22 @@ export function shortDate(d: string) {
   const a = parse(d);
   return `${a.getDate()} ${MONTHS[a.getMonth()]}`;
 }
+
+/** "spotify:track:ID" uit een Spotify-link (of null) */
+export function spotifyUri(url?: string) {
+  if (!url) return null;
+  const m = url.match(/open\.spotify\.com\/(?:intl-[a-z]+\/)?(track|episode)\/([A-Za-z0-9]+)/) || url.match(/^spotify:(track|episode):([A-Za-z0-9]+)$/);
+  return m ? `spotify:${m[1]}:${m[2]}` : null;
+}
+
+/** "1:23" of "83" → 83 seconden */
+export function parseTime(s: string): number {
+  const t = s.trim();
+  if (!t) return 0;
+  if (t.includes(":")) {
+    const [m, sec] = t.split(":");
+    return (parseInt(m, 10) || 0) * 60 + (parseInt(sec, 10) || 0);
+  }
+  return parseInt(t, 10) || 0;
+}
+export const fmtTime = (n?: number) => (n ? `${Math.floor(n / 60)}:${String(Math.floor(n % 60)).padStart(2, "0")}` : "");

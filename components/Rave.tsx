@@ -6,135 +6,162 @@ import { T, ListControls, UploadButton } from "./Editable";
 import { useEdit } from "./EditContext";
 import { useMusic } from "./Music";
 import { SectionTitle } from "./Effects";
-import { audio, kick, hat, bass, sfx } from "@/lib/sfx";
-import { formatDate, uid, spotifyEmbed } from "@/lib/utils";
+import { audio, sfx } from "@/lib/sfx";
+import { formatDate, uid, spotifyUri, parseTime, fmtTime } from "@/lib/utils";
+import type { Track } from "@/lib/types";
 
 const DiscoBall = dynamic(() => import("./DiscoBall"), { ssr: false });
 
-const SYNTHS = [
-  { id: "techno", label: "Techno", sub: "ingebouwde beat", bpm: 132, hard: false },
-  { id: "hardcore", label: "Hardcore", sub: "ingebouwde beat", bpm: 172, hard: true },
-] as const;
-
-type Playing = { kind: "track"; i: number } | { kind: "synth"; i: number } | { kind: "spotify"; id: string } | null;
 const BARS = 28;
 const FADE = "linear-gradient(to bottom, transparent 0%, black 22%, black 78%, transparent 100%)";
 
-/** Speelt nummers of de ingebouwde beat af, en analyseert de bas voor de lichtshow */
-function useRaveEngine(tracks: { url: string }[]) {
+/* ---------------- Spotify iFrame API ---------------- */
+type SpotifyController = {
+  loadUri: (uri: string, preferVideo?: boolean, startAt?: number) => void;
+  play: () => void;
+  pause: () => void;
+  resume: () => void;
+  seek: (s: number) => void;
+  addListener: (ev: string, cb: (e: { data: { isPaused: boolean; position: number; duration: number } }) => void) => void;
+};
+type SpotifyApi = {
+  createController: (el: HTMLElement, opts: { uri: string; width?: string | number; height?: number }, cb: (c: SpotifyController) => void) => void;
+};
+let apiPromise: Promise<SpotifyApi> | null = null;
+function loadSpotifyApi() {
+  if (!apiPromise) {
+    apiPromise = new Promise((resolve) => {
+      (window as unknown as { onSpotifyIframeApiReady: (a: SpotifyApi) => void }).onSpotifyIframeApiReady = resolve;
+      const s = document.createElement("script");
+      s.src = "https://open.spotify.com/embed/iframe-api/v1";
+      s.async = true;
+      document.body.appendChild(s);
+    });
+  }
+  return apiPromise;
+}
+
+type Playing = { id: string; kind: "mp3" | "spotify" } | null;
+
+/** Speelt mp3's (met echte bas-analyse) en Spotify-nummers (met nagebootste lichtshow) */
+function useRaveEngine(list: Track[], spotifyHost: React.RefObject<HTMLDivElement | null>) {
   const [playing, setPlaying] = useState<Playing>(null);
   const [beat, setBeat] = useState(0);
+  const [spotifyPaused, setSpotifyPaused] = useState(true);
   const level = useRef(0);
   const analyser = useRef<AnalyserNode | null>(null);
   const el = useRef<HTMLAudioElement | null>(null);
   const elSource = useRef<MediaElementAudioSourceNode | null>(null);
   const bars = useRef<(HTMLDivElement | null)[]>([]);
-  const synthStop = useRef<() => void>(() => {});
+  const ctrl = useRef<SpotifyController | null>(null);
+  const spState = useRef({ seekTo: 0, seeked: true, endedFor: "" });
+  const listRef = useRef(list);
+  listRef.current = list;
+  const playingRef = useRef<Playing>(null);
+  playingRef.current = playing;
+  const nextRef = useRef<() => void>(() => {});
 
-  const ensure = () => {
+  const stop = useCallback(() => {
+    el.current?.pause();
+    ctrl.current?.pause();
+    setPlaying(null);
+  }, []);
+
+  const playMp3 = useCallback((t: Track) => {
     const c = audio();
-    if (!c) return null;
+    if (!c) return;
+    ctrl.current?.pause();
     if (!analyser.current) {
       analyser.current = c.createAnalyser();
       analyser.current.fftSize = 256;
       analyser.current.smoothingTimeConstant = 0.6;
       analyser.current.connect(c.destination);
     }
-    return c;
-  };
-
-  const stop = useCallback(() => {
-    synthStop.current();
-    synthStop.current = () => {};
-    el.current?.pause();
-    setPlaying(null);
+    if (!el.current) {
+      el.current = new Audio();
+      el.current.crossOrigin = "anonymous";
+      el.current.preload = "auto";
+      el.current.addEventListener("ended", () => nextRef.current());
+    }
+    const a = el.current;
+    if (!elSource.current) {
+      elSource.current = c.createMediaElementSource(a);
+      elSource.current.connect(analyser.current);
+    }
+    a.src = t.url;
+    const start = t.start || 0;
+    const go = () => {
+      if (start) a.currentTime = start;
+      a.play().catch(() => {});
+    };
+    if (start) a.addEventListener("loadedmetadata", go, { once: true });
+    else go();
+    setPlaying({ id: t.id, kind: "mp3" });
   }, []);
 
-  const playSynth = useCallback((i: number) => {
-    const c = ensure();
-    if (!c) return;
-    stop();
-    const { bpm, hard } = SYNTHS[i];
-    const outG = c.createGain();
-    outG.gain.value = 0.7;
-    outG.connect(analyser.current!);
-    const step = 60 / bpm / 4;
-    let next = c.currentTime + 0.05;
-    let n = 0;
-    const notes = [55, 55, 65.4, 49];
-    const id = setInterval(() => {
-      while (next < c.currentTime + 0.12) {
-        const pos = n % 16;
-        if (pos % 4 === 0) kick(c, next, hard, outG);
-        if (pos % 4 === 2) hat(c, next, outG, true);
-        else if (!hard) hat(c, next, outG);
-        if (!hard && pos % 2 === 1) bass(c, next, notes[Math.floor(n / 16) % 4] * 2, step * 0.9, outG);
-        if (hard && pos % 4 === 2) bass(c, next, notes[Math.floor(n / 16) % 4] * 2, step * 1.6, outG);
-        next += step;
-        n++;
-      }
-    }, 25);
-    synthStop.current = () => {
-      clearInterval(id);
-      outG.gain.setTargetAtTime(0, c.currentTime, 0.05);
-      setTimeout(() => outG.disconnect(), 400);
-    };
-    setPlaying({ kind: "synth", i });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [stop]);
-
-  const playTrack = useCallback(
-    (i: number) => {
-      const c = ensure();
-      if (!c || !tracks[i]) return;
-      synthStop.current();
-      if (!el.current) {
-        el.current = new Audio();
-        el.current.crossOrigin = "anonymous";
-        el.current.preload = "auto";
-      }
-      const a = el.current;
-      if (!elSource.current) {
-        elSource.current = c.createMediaElementSource(a);
-        elSource.current.connect(analyser.current!);
-      }
-      a.src = tracks[i].url;
-      a.currentTime = 0;
-      a.play().catch(() => {});
-      setPlaying({ kind: "track", i });
-    },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [tracks]
-  );
-
   const playSpotify = useCallback(
-    (id: string) => {
-      synthStop.current();
+    async (t: Track) => {
+      const uri = spotifyUri(t.spotifyUrl);
+      if (!uri) return;
       el.current?.pause();
-      setPlaying({ kind: "spotify", id });
+      setPlaying({ id: t.id, kind: "spotify" });
+      spState.current = { seekTo: t.start || 0, seeked: !t.start, endedFor: "" };
+      if (ctrl.current) {
+        ctrl.current.loadUri(uri, false, t.start || 0);
+        setTimeout(() => ctrl.current?.play(), 350);
+        return;
+      }
+      const api = await loadSpotifyApi();
+      const host = spotifyHost.current;
+      if (!host) return;
+      const target = document.createElement("div");
+      host.innerHTML = "";
+      host.appendChild(target);
+      api.createController(target, { uri, width: "100%", height: 152 }, (c) => {
+        ctrl.current = c;
+        c.addListener("ready", () => c.play());
+        c.addListener("playback_update", (e) => {
+          const { isPaused, position, duration } = e.data;
+          setSpotifyPaused(isPaused);
+          const st = spState.current;
+          // naar het gekozen startpunt springen zodra hij speelt
+          if (!isPaused && !st.seeked && st.seekTo) {
+            st.seeked = true;
+            if (position < st.seekTo * 1000 - 1500) c.seek(st.seekTo);
+          }
+          const cur = playingRef.current;
+          if (cur?.kind === "spotify" && duration > 0 && position >= duration - 700 && st.endedFor !== cur.id) {
+            st.endedFor = cur.id;
+            setTimeout(() => nextRef.current(), 400);
+          }
+        });
+      });
     },
-    []
+    [spotifyHost]
   );
 
-  // volgende nummer als dit klaar is
-  useEffect(() => {
-    const a = el.current;
-    if (!a || playing?.kind !== "track") return;
-    const onEnd = () => (playing.i + 1 < tracks.length ? playTrack(playing.i + 1) : stop());
-    a.addEventListener("ended", onEnd);
-    return () => a.removeEventListener("ended", onEnd);
-  }, [playing, tracks.length, playTrack, stop]);
+  const play = useCallback((t: Track) => (t.url ? playMp3(t) : playSpotify(t)), [playMp3, playSpotify]);
+
+  nextRef.current = () => {
+    const l = listRef.current;
+    const cur = playingRef.current;
+    if (!cur || !l.length) return stop();
+    const i = l.findIndex((t) => t.id === cur.id);
+    const n = l[(i + 1) % l.length];
+    if (n && n.id !== cur.id) play(n);
+    else stop();
+  };
 
   // analyse-loop: equalizer, niveau en beat-detectie
   useEffect(() => {
-    if (!playing) {
+    const simulated = playing?.kind === "spotify";
+    if (!playing || (simulated && spotifyPaused)) {
       level.current = 0;
       bars.current.forEach((b) => b && (b.style.height = "8%"));
       return;
     }
-    if (playing.kind === "spotify") {
-      // Spotify kunnen we niet analyseren: dan een gesimuleerde lichtshow op 126 BPM
-      let raf = 0;
+    let raf = 0;
+    if (simulated) {
       let lastBeat = 0;
       const t0 = performance.now();
       const loop = (now: number) => {
@@ -147,7 +174,7 @@ function useRaveEngine(tracks: { url: string }[]) {
         }
         bars.current.forEach((b, i) => {
           if (!b) return;
-          const v = Math.abs(Math.sin(now / (180 + i * 23) + i)) * (1 - i / BARS * 0.6) * (0.4 + level.current);
+          const v = Math.abs(Math.sin(now / (180 + i * 23) + i)) * (1 - (i / BARS) * 0.6) * (0.4 + level.current);
           b.style.height = `${8 + Math.min(1, v) * 85}%`;
         });
         raf = requestAnimationFrame(loop);
@@ -158,7 +185,6 @@ function useRaveEngine(tracks: { url: string }[]) {
     const an = analyser.current;
     if (!an) return;
     const data = new Uint8Array(an.frequencyBinCount);
-    let raf = 0;
     let avg = 0;
     let lastBeat = 0;
     const loop = (now: number) => {
@@ -181,11 +207,12 @@ function useRaveEngine(tracks: { url: string }[]) {
     };
     raf = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(raf);
-  }, [playing]);
+  }, [playing, spotifyPaused]);
 
   useEffect(() => () => stop(), [stop]);
 
-  return { playing, beat, level, bars, playSynth, playTrack, playSpotify, stop };
+  const active = !!playing && (playing.kind === "mp3" || !spotifyPaused);
+  return { playing, active, beat, level, bars, play, stop };
 }
 
 function Vinyl({ spinning }: { spinning: boolean }) {
@@ -202,6 +229,27 @@ function Vinyl({ spinning }: { spinning: boolean }) {
   );
 }
 
+function StartInput({ index, value }: { index: number; value?: number }) {
+  const { update } = useEdit();
+  const [v, setV] = useState(fmtTime(value));
+  return (
+    <label className="flex items-center gap-1 text-[10px] uppercase tracking-wider text-soft/60" onClick={(e) => e.stopPropagation()}>
+      start
+      <input
+        value={v}
+        placeholder="0:00"
+        onChange={(e) => setV(e.target.value)}
+        onBlur={() => {
+          const s = parseTime(v);
+          setV(fmtTime(s));
+          update(`rave.tracks.${index}.start`, s);
+        }}
+        className="w-14 rounded-md border border-pink/30 bg-black/50 px-1.5 py-1 text-center text-xs text-blush focus:border-pink focus:outline-none"
+      />
+    </label>
+  );
+}
+
 export default function Rave() {
   const { content, editing, update } = useEdit();
   const music = useMusic();
@@ -209,19 +257,21 @@ export default function Rave() {
   const [genre, setGenre] = useState("Alles");
   const genres = ["Alles", ...Array.from(new Set(tracks.map((t) => (t.genre || "").trim()).filter(Boolean)))];
   const shown = tracks.map((t, i) => ({ t, i })).filter(({ t }) => genre === "Alles" || (t.genre || "").trim() === genre);
-  const playable = shown.map(({ t }) => t).filter((t) => t.url);
-  const { playing, beat, level, bars, playSynth, playTrack, playSpotify, stop } = useRaveEngine(playable);
-  const [spotifyInput, setSpotifyInput] = useState("");
-  const current = playing?.kind === "spotify" ? tracks.find((t) => t.id === playing.id) : null;
+  const list = shown.map(({ t }) => t).filter((t) => t.url || spotifyUri(t.spotifyUrl));
+  const spotifyHost = useRef<HTMLDivElement>(null);
+  const { playing, active, beat, level, bars, play, stop } = useRaveEngine(list, spotifyHost);
   const [flash, setFlash] = useState(true);
+  const [spotifyInput, setSpotifyInput] = useState("");
+  const [spotifyStart, setSpotifyStart] = useState("");
   const sec = useRef<HTMLElement>(null);
   const raves = content.timeline.items.filter((i) => i.tag === "Rave");
-  const on = !!playing;
+  const on = active;
+  const showSpotify = playing?.kind === "spotify";
 
   useEffect(() => {
-    music.setDucked(on);
+    music.setDucked(!!playing);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [on]);
+  }, [playing]);
 
   useEffect(() => {
     if (!sec.current) return;
@@ -231,9 +281,28 @@ export default function Rave() {
   }, [stop]);
 
   const drop = () => {
-    if (on) return stop();
+    if (playing) return stop();
+    if (!list.length) return;
     sfx.airhorn();
-    setTimeout(() => (playable.length ? playTrack(Math.floor(Math.random() * playable.length)) : playSynth(1)), 700);
+    const t = list[Math.floor(Math.random() * list.length)];
+    setTimeout(() => play(t), 700);
+  };
+
+  const addSpotify = async () => {
+    const uri = spotifyUri(spotifyInput);
+    if (!uri) return alert("Dat lijkt geen Spotify-nummer. In Spotify: ⋯ → Delen → Link naar nummer kopiëren.");
+    const url = spotifyInput.trim();
+    let title = "Spotify-nummer";
+    try {
+      const r = await fetch(`https://open.spotify.com/oembed?url=${encodeURIComponent(url)}`);
+      if (r.ok) title = (await r.json()).title || title;
+    } catch {}
+    update("rave.tracks", [
+      ...tracks,
+      { id: uid(), url: "", spotifyUrl: url, title, artist: "", genre: genre === "Alles" ? "" : genre, start: parseTime(spotifyStart) },
+    ]);
+    setSpotifyInput("");
+    setSpotifyStart("");
   };
 
   return (
@@ -267,11 +336,8 @@ export default function Rave() {
         />
       )}
 
-      {/* discobal over de volle breedte, met stralen tot aan de randen */}
-      <div
-        className="pointer-events-none absolute inset-x-0 -top-24 bottom-[-6rem]"
-        style={{ maskImage: FADE, WebkitMaskImage: FADE }}
-      >
+      {/* discobal over de volle breedte */}
+      <div className="pointer-events-none absolute inset-x-0 -top-24 bottom-[-6rem]" style={{ maskImage: FADE, WebkitMaskImage: FADE }}>
         <DiscoBall level={level} className="sticky top-0 h-[100svh] w-full" />
       </div>
 
@@ -284,19 +350,20 @@ export default function Rave() {
         </p>
 
         <div className="mx-auto mt-6 grid max-w-6xl items-center gap-6 md:grid-cols-[1.1fr_1fr]">
-          {/* discobal */}
           <div className="relative h-[340px] md:h-[520px]">
-            <motion.button
-              whileTap={{ scale: 0.9 }}
-              animate={on ? { scale: [1, 1.06, 1] } : { scale: 1 }}
-              transition={on ? { duration: 0.45, repeat: Infinity } : {}}
-              onClick={drop}
-              className={`absolute bottom-2 left-1/2 grid h-24 w-24 -translate-x-1/2 place-items-center rounded-full font-display text-base font-black uppercase ${
-                on ? "bg-acid text-night shadow-[0_0_60px_#d9ff3d]" : "bg-gradient-to-br from-pink to-hot text-white shadow-[0_0_50px_rgba(255,46,147,.6)]"
-              }`}
-            >
-              {on ? "Stop" : "Drop"}
-            </motion.button>
+            {list.length > 0 && (
+              <motion.button
+                whileTap={{ scale: 0.9 }}
+                animate={on ? { scale: [1, 1.06, 1] } : { scale: 1 }}
+                transition={on ? { duration: 0.45, repeat: Infinity } : {}}
+                onClick={drop}
+                className={`absolute bottom-2 left-1/2 grid h-24 w-24 -translate-x-1/2 place-items-center rounded-full font-display text-base font-black uppercase ${
+                  playing ? "bg-acid text-night shadow-[0_0_60px_#d9ff3d]" : "bg-gradient-to-br from-pink to-hot text-white shadow-[0_0_50px_rgba(255,46,147,.6)]"
+                }`}
+              >
+                {playing ? "Stop" : "Drop"}
+              </motion.button>
+            )}
           </div>
 
           {/* playlist */}
@@ -305,16 +372,11 @@ export default function Rave() {
               <h3 className="font-display text-sm font-bold uppercase tracking-widest text-white">
                 <T path="rave.tracksTitle" />
               </h3>
-              <button
-                onClick={() => sfx.airhorn()}
-                className="rounded-full bg-white/10 px-3 py-1.5 text-xs font-semibold hover:bg-pink"
-                title="Airhorn!"
-              >
+              <button onClick={() => sfx.airhorn()} className="rounded-full bg-white/10 px-3 py-1.5 text-xs font-semibold hover:bg-pink" title="Airhorn!">
                 📯 toeter
               </button>
             </div>
 
-            {/* equalizer */}
             <div className="mb-5 flex h-14 items-end gap-[3px]">
               {Array.from({ length: BARS }, (_, i) => (
                 <div
@@ -328,7 +390,11 @@ export default function Rave() {
               ))}
             </div>
 
-            {/* genres */}
+            {/* Spotify-speler (verschijnt als er een Spotify-nummer speelt) */}
+            <div className={`overflow-hidden rounded-xl transition-all duration-500 ${showSpotify ? "mb-3 max-h-[160px] opacity-100" : "max-h-0 opacity-0"}`}>
+              <div ref={spotifyHost} />
+            </div>
+
             {genres.length > 1 && (
               <div className="no-scrollbar -mx-1 mb-3 flex gap-1.5 overflow-x-auto px-1">
                 {genres.map((g) => (
@@ -338,16 +404,14 @@ export default function Rave() {
                       sfx.click();
                       setGenre(g);
                     }}
-                    className={`shrink-0 rounded-full px-3 py-1.5 text-[11px] font-semibold transition ${
-                      genre === g ? "bg-pink text-white" : "bg-white/5 text-soft hover:bg-white/10"
-                    }`}
+                    className={`shrink-0 rounded-full px-3 py-1.5 text-[11px] font-semibold transition ${genre === g ? "bg-pink text-white" : "bg-white/5 text-soft hover:bg-white/10"}`}
                   >
                     {g}
                   </button>
                 ))}
-                {playable.length > 1 && (
+                {list.length > 1 && (
                   <button
-                    onClick={() => playTrack(Math.floor(Math.random() * playable.length))}
+                    onClick={() => play(list[Math.floor(Math.random() * list.length)])}
                     className="ml-auto shrink-0 rounded-full bg-white/5 px-3 py-1.5 text-[11px] text-soft hover:bg-white/10"
                   >
                     🔀 shuffle
@@ -356,140 +420,102 @@ export default function Rave() {
               </div>
             )}
 
-            {current?.spotifyUrl && spotifyEmbed(current.spotifyUrl) && (
-              <iframe
-                key={current.id}
-                src={spotifyEmbed(current.spotifyUrl)!}
-                className="mb-3 h-[80px] w-full rounded-xl"
-                allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
-              />
+            {tracks.length === 0 && (
+              <p className="rounded-2xl bg-white/5 p-4 text-center text-sm text-soft/70">
+                {editing ? "Voeg hieronder Spotify-links of mp3's toe." : "Hier komen jouw favorieten 💗"}
+              </p>
             )}
 
-            <div className="no-scrollbar max-h-[380px] space-y-2 overflow-y-auto">
+            <div className="no-scrollbar max-h-[420px] space-y-2 overflow-y-auto">
               {shown.map(({ t, i }) => {
-                const pi = playable.indexOf(t);
                 const isSpotify = !t.url && !!t.spotifyUrl;
-                const isOn = isSpotify ? playing?.kind === "spotify" && playing.id === t.id : playing?.kind === "track" && playing.i === pi;
+                const isOn = playing?.id === t.id;
                 return (
-                  <div
-                    key={t.id}
-                    className={`relative flex items-center gap-3 rounded-2xl p-2 pr-3 transition ${isOn ? "bg-pink/20 ring-1 ring-pink/50" : "hover:bg-white/5"}`}
-                  >
-                    <Vinyl spinning={isOn} />
-                    <div className="min-w-0 flex-1">
-                      <T path={`rave.tracks.${i}.title`} as="div" className="block truncate font-semibold text-white" placeholder="Titel" />
-                      <div className="flex items-center gap-2 text-xs text-soft/70">
-                        <T path={`rave.tracks.${i}.artist`} className="truncate" placeholder="Artiest" />
-                        {(t.genre || editing) && (
-                          <span className="shrink-0 rounded-full bg-white/10 px-2 py-0.5 text-[10px] uppercase tracking-wider text-soft">
-                            <T path={`rave.tracks.${i}.genre`} placeholder="genre" />
-                          </span>
-                        )}
-                        {isSpotify && <span className="shrink-0 text-[10px] text-[#1ed760]">● Spotify</span>}
+                  <div key={t.id} className={`relative rounded-2xl p-2 pr-3 transition ${isOn ? "bg-pink/20 ring-1 ring-pink/50" : "hover:bg-white/5"}`}>
+                    <div className="flex items-center gap-3">
+                      <Vinyl spinning={isOn && active} />
+                      <div className="min-w-0 flex-1">
+                        <T path={`rave.tracks.${i}.title`} as="div" className="block truncate font-semibold text-white" placeholder="Titel" />
+                        <div className="flex items-center gap-2 text-xs text-soft/70">
+                          <T path={`rave.tracks.${i}.artist`} className="truncate" placeholder="Artiest" />
+                          {(t.genre || editing) && (
+                            <span className="shrink-0 rounded-full bg-white/10 px-2 py-0.5 text-[10px] uppercase tracking-wider text-soft">
+                              <T path={`rave.tracks.${i}.genre`} placeholder="genre" />
+                            </span>
+                          )}
+                          {isSpotify ? <span className="shrink-0 text-[10px] text-[#1ed760]">● Spotify</span> : <span className="shrink-0 text-[10px] text-soft/50">mp3</span>}
+                          {!editing && t.start ? <span className="shrink-0 text-[10px] text-soft/50">vanaf {fmtTime(t.start)}</span> : null}
+                        </div>
                       </div>
+                      {!editing && (
+                        <button
+                          onClick={() => (isOn ? stop() : play(t))}
+                          className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-white text-night hover:bg-pink hover:text-white"
+                        >
+                          {isOn ? "❚❚" : "▶"}
+                        </button>
+                      )}
                     </div>
-                    {editing ? (
-                      <ListControls path="rave.tracks" index={i} />
-                    ) : (
-                      <button
-                        onClick={() => (isOn ? stop() : isSpotify ? playSpotify(t.id) : playTrack(pi))}
-                        className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-white text-night hover:bg-pink hover:text-white"
-                      >
-                        {isOn ? "❚❚" : "▶"}
-                      </button>
+                    {editing && (
+                      <div className="mt-2 flex items-center justify-between gap-2 pl-[68px]">
+                        <StartInput index={i} value={t.start} />
+                        <button onClick={() => (isOn ? stop() : play(t))} className="rounded-full bg-white/10 px-3 py-1 text-[11px] text-soft hover:bg-pink hover:text-white">
+                          {isOn ? "stop" : "▶ test"}
+                        </button>
+                        <ListControls path="rave.tracks" index={i} />
+                      </div>
                     )}
                   </div>
                 );
               })}
             </div>
 
-            <div className="mt-2 space-y-2">
-              {(tracks.length === 0 || editing) && (
-                <p className="px-2 pt-1 text-[11px] uppercase tracking-widest text-soft/50">
-                  {tracks.length === 0 ? "Ingebouwde beats" : "Ingebouwde beats (altijd beschikbaar)"}
-                </p>
-              )}
-              {(tracks.length === 0 || editing) &&
-                SYNTHS.map((s, i) => {
-                  const isOn = playing?.kind === "synth" && playing.i === i;
-                  return (
-                    <div key={s.id} className={`flex items-center gap-3 rounded-2xl p-2 pr-3 ${isOn ? "bg-pink/20 ring-1 ring-pink/50" : "hover:bg-white/5"}`}>
-                      <Vinyl spinning={isOn} />
-                      <div className="flex-1">
-                        <div className="font-semibold text-white">{s.label}</div>
-                        <div className="text-xs text-soft/70">{s.sub}</div>
-                      </div>
-                      <button
-                        onClick={() => (isOn ? stop() : playSynth(i))}
-                        className="grid h-10 w-10 place-items-center rounded-full bg-white text-night hover:bg-pink hover:text-white"
-                      >
-                        {isOn ? "❚❚" : "▶"}
-                      </button>
-                    </div>
-                  );
-                })}
-            </div>
-
-            {tracks.length > 0 && !editing && (
-              <div className="mt-4 flex flex-wrap gap-2 border-t border-white/10 pt-4">
-                {SYNTHS.map((s, i) => (
-                  <button
-                    key={s.id}
-                    onClick={() => (playing?.kind === "synth" && playing.i === i ? stop() : playSynth(i))}
-                    className="rounded-full bg-white/5 px-3 py-1.5 text-[11px] text-soft hover:bg-white/10"
-                  >
-                    🥁 {s.label}-beat
+            {editing && (
+              <div className="mt-4 space-y-2 border-t border-white/10 pt-4">
+                <div className="flex gap-2">
+                  <input
+                    value={spotifyInput}
+                    onChange={(e) => setSpotifyInput(e.target.value)}
+                    placeholder="Plak een Spotify-link van een nummer…"
+                    className="min-w-0 flex-1 rounded-full border border-pink/30 bg-black/40 px-4 py-2 text-xs text-blush focus:border-pink focus:outline-none"
+                  />
+                  <input
+                    value={spotifyStart}
+                    onChange={(e) => setSpotifyStart(e.target.value)}
+                    placeholder="start 1:05"
+                    className="w-20 rounded-full border border-pink/30 bg-black/40 px-3 py-2 text-center text-xs text-blush focus:border-pink focus:outline-none"
+                  />
+                  <button onClick={addSpotify} className="rounded-full bg-[#1ed760] px-4 py-2 text-xs font-bold text-night">
+                    ＋ Spotify
                   </button>
-                ))}
+                </div>
+                <div className="flex items-center gap-3">
+                  <UploadButton
+                    accept="audio/*"
+                    onUploaded={(u) =>
+                      update("rave.tracks", [
+                        ...tracks,
+                        ...u.map(({ url, file }) => ({ id: uid(), url, title: file.name.replace(/\.[^.]+$/, ""), artist: "", genre: genre === "Alles" ? "" : genre })),
+                      ])
+                    }
+                  >
+                    🎧 Mp3&apos;s toevoegen
+                  </UploadButton>
+                </div>
+                <p className="text-[11px] leading-relaxed text-soft/50">
+                  Spotify: in de app ⋯ → Delen → Link naar nummer kopiëren. Met &quot;start&quot; kies je vanaf welk moment het nummer begint (bijv. 1:05 voor de drop).
+                  Spotify speelt het hele nummer alleen als ze in die browser is ingelogd bij Spotify; anders krijgt ze een fragment van 30 seconden.
+                  Geef nummers een genre voor de filterknoppen. Bij mp3&apos;s reageert de lichtshow echt op de bas.
+                </p>
               </div>
             )}
 
-            {editing && (
-              <div className="mt-4 flex gap-2">
-                <input
-                  value={spotifyInput}
-                  onChange={(e) => setSpotifyInput(e.target.value)}
-                  placeholder="Plak een Spotify-link van een nummer…"
-                  className="min-w-0 flex-1 rounded-full border border-pink/30 bg-black/40 px-4 py-2 text-xs text-blush focus:border-pink focus:outline-none"
-                />
-                <button
-                  onClick={() => {
-                    if (!spotifyEmbed(spotifyInput)) return alert("Dat lijkt geen Spotify-link. Kopieer de link via Delen → Link kopiëren.");
-                    update("rave.tracks", [
-                      ...tracks,
-                      { id: uid(), url: "", spotifyUrl: spotifyInput.trim(), title: "Spotify-nummer", artist: "", genre: genre === "Alles" ? "" : genre },
-                    ]);
-                    setSpotifyInput("");
-                  }}
-                  className="rounded-full bg-[#1ed760] px-4 py-2 text-xs font-bold text-night"
-                >
-                  ＋ Spotify
-                </button>
-              </div>
-            )}
-            {editing && (
-              <p className="mt-2 text-[11px] text-soft/50">
-                Tip: geef elk nummer een genre (bijv. Techno, Hardcore, K-pop, Bruno Mars). Dan verschijnen er vanzelf filterknoppen. Mp3&apos;s laten de lichtshow echt op de bas reageren.
-              </p>
-            )}
-
-            <div className="mt-4 flex items-center justify-between gap-3">
-              <UploadButton
-                accept="audio/*"
-                onUploaded={(u) =>
-                  update("rave.tracks", [
-                    ...tracks,
-                    ...u.map(({ url, file }) => ({ id: uid(), url, title: file.name.replace(/\.[^.]+$/, ""), artist: "", genre: genre === "Alles" ? "" : genre })),
-                  ])
-                }
-              >
-                🎧 Mp3&apos;s toevoegen
-              </UploadButton>
-              <label className="ml-auto flex items-center gap-2 text-[11px] text-soft/60">
+            {!editing && (
+              <label className="mt-4 flex items-center justify-end gap-2 text-[11px] text-soft/60">
                 <input type="checkbox" checked={flash} onChange={(e) => setFlash(e.target.checked)} className="accent-pink" />
                 Lichtflitsen
               </label>
-            </div>
+            )}
           </div>
         </div>
 

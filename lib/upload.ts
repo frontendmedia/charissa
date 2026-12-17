@@ -1,20 +1,19 @@
 "use client";
 import { upload } from "@vercel/blob/client";
 
-export async function uploadFile(
-  file: File,
-  storage: "blob" | "local",
-  onProgress?: (pct: number) => void
-): Promise<string> {
-  if (storage === "blob") {
-    const safe = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
-    const res = await upload(`media/${safe}`, file, {
-      access: "public",
-      handleUploadUrl: "/api/blob-upload",
-      onUploadProgress: (e) => onProgress?.(Math.round(e.percentage)),
-    });
-    return res.url;
+type Info = { kind: "local" | "blob"; ok: boolean; access?: "public" | "private"; direct?: boolean; error?: string };
+let infoPromise: Promise<Info> | null = null;
+export function storageInfo(): Promise<Info> {
+  if (!infoPromise) {
+    infoPromise = fetch("/api/storage-info")
+      .then((r) => r.json())
+      .catch(() => ({ kind: "local", ok: false, error: "Kon opslag niet controleren" }));
+    infoPromise.then((i) => !i.ok && (infoPromise = null));
   }
+  return infoPromise;
+}
+
+function serverUpload(file: File, onProgress?: (pct: number) => void): Promise<string> {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     const fd = new FormData();
@@ -22,10 +21,31 @@ export async function uploadFile(
     xhr.open("POST", "/api/upload");
     xhr.upload.onprogress = (e) => e.lengthComputable && onProgress?.(Math.round((e.loaded / e.total) * 100));
     xhr.onload = () => {
-      if (xhr.status >= 200 && xhr.status < 300) resolve(JSON.parse(xhr.responseText).url);
-      else reject(new Error(xhr.responseText || "Upload mislukt"));
+      let j: { url?: string; error?: string } = {};
+      try {
+        j = JSON.parse(xhr.responseText);
+      } catch {}
+      if (xhr.status >= 200 && xhr.status < 300 && j.url) resolve(j.url);
+      else if (xhr.status === 413) reject(new Error("Bestand is te groot om via de server te uploaden (max ±4,5 MB). Zet BLOB_READ_WRITE_TOKEN in Vercel voor grote bestanden."));
+      else reject(new Error(j.error || `Upload mislukt (${xhr.status})`));
     };
-    xhr.onerror = () => reject(new Error("Upload mislukt"));
+    xhr.onerror = () => reject(new Error("Upload mislukt (geen verbinding)"));
     xhr.send(fd);
   });
+}
+
+export async function uploadFile(file: File, _storage: "blob" | "local", onProgress?: (pct: number) => void): Promise<string> {
+  const info = await storageInfo();
+  if (!info.ok) throw new Error(info.error || "Opslag werkt niet");
+  if (info.kind === "blob" && info.direct) {
+    const safe = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
+    const access = info.access || "public";
+    const res = await upload(`media/${safe}`, file, {
+      access,
+      handleUploadUrl: "/api/blob-upload",
+      onUploadProgress: (e) => onProgress?.(Math.round(e.percentage)),
+    });
+    return access === "public" ? res.url : `/api/blob-media?p=${encodeURIComponent(res.pathname)}`;
+  }
+  return serverUpload(file, onProgress);
 }

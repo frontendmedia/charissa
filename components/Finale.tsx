@@ -5,7 +5,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import confetti from "canvas-confetti";
 import { T } from "./Editable";
 import { useEdit } from "./EditContext";
-import { sfx, audio } from "@/lib/sfx";
+import { sfx, audio, fx } from "@/lib/sfx";
 import { useMusic } from "./Music";
 import { PetalRain } from "./Effects";
 
@@ -15,7 +15,14 @@ const Cake3D = dynamic(() => import("./Cake3D"), { ssr: false });
 export default function Finale() {
   const { content } = useEdit();
   const music = useMusic();
-  const [out, setOut] = useState(false);
+  const n = Math.max(1, Math.min(content.meta.age, 30));
+  const [outCount, setOutCount] = useState(0);
+  const out = outCount >= n;
+  const [strength, setStrength] = useState(0);
+  const [micError, setMicError] = useState("");
+  const wind = useRef(0);
+  const progress = useRef(0);
+  const { editing } = useEdit();
   const [singing, setSinging] = useState(false);
   const [listening, setListening] = useState(false);
   const [answered, setAnswered] = useState(false);
@@ -41,56 +48,94 @@ export default function Finale() {
     }, dur * 1000);
   };
 
-  const blow = () => {
-    if (out) return;
-    sfx.blow();
-    setOut(true);
+  const celebrate = () => {
     stopMic.current();
+    wind.current = 0;
     music.setDucked(true);
     setTimeout(() => {
       sfx.partyHorn();
       sfx.poppers();
       party();
-    }, 700);
-    setTimeout(() => sfx.cheer(), 1200);
-    setTimeout(sing, 2300);
+    }, 500);
+    setTimeout(() => sfx.cheer(), 1000);
+    setTimeout(sing, 2100);
   };
 
-  // Echt uitblazen via de microfoon
+  // Uitblazen kan alleen echt: via de microfoon
   const startMic = async () => {
+    setMicError("");
     try {
       const c = audio();
-      if (!c) return;
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      if (!c) throw new Error("audio");
+      if (!navigator.mediaDevices?.getUserMedia) throw new Error("Je browser ondersteunt geen microfoon (gebruik https).");
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+      });
       const src = c.createMediaStreamSource(stream);
+      const lp = c.createBiquadFilter();
+      lp.type = "lowpass";
+      lp.frequency.value = 700;
       const an = c.createAnalyser();
-      an.fftSize = 512;
-      src.connect(an);
-      const data = new Uint8Array(an.frequencyBinCount);
-      let loud = 0;
+      an.fftSize = 1024;
+      src.connect(lp).connect(an);
+      const buf = new Float32Array(an.fftSize);
       let raf = 0;
+      let base = 0;
+      let calib = 0;
+      const startT = performance.now();
+      let last = performance.now();
+      let lastOut = 0;
       setListening(true);
-      const loop = () => {
-        an.getByteFrequencyData(data);
-        // blazen = veel energie in de lage frequenties
+      const loop = (now: number) => {
+        const dt = Math.min(0.05, (now - last) / 1000);
+        last = now;
+        an.getFloatTimeDomainData(buf);
         let sum = 0;
-        for (let i = 0; i < 40; i++) sum += data[i];
-        const avg = sum / 40;
-        loud = avg > 120 ? loud + 1 : Math.max(0, loud - 1);
-        if (loud > 12) {
-          blow();
+        for (let i = 0; i < buf.length; i++) sum += buf[i] * buf[i];
+        const rms = Math.sqrt(sum / buf.length);
+        // eerst even het achtergrondgeluid meten
+        if (now - startT < 600) {
+          base = base + (rms - base) / (calib + 1);
+          calib++;
+          raf = requestAnimationFrame(loop);
           return;
         }
+        if (rms < base * 1.5) base = base * 0.995 + rms * 0.005;
+        const s = Math.min(1, Math.max(0, (rms - base * 2 - 0.02) / 0.1));
+        wind.current = wind.current * 0.7 + s * 0.3;
+        setStrength(wind.current);
+        // hoe harder en langer ze blaast, hoe meer kaarsjes uitgaan
+        if (s > 0.3) progress.current = Math.min(1, progress.current + dt * (0.5 + s * 1.3));
+        const count = Math.floor(progress.current * n + 0.0001);
+        setOutCount((prev) => {
+          if (count > prev) {
+            if (now - lastOut > 60) {
+              fx.puff();
+              lastOut = now;
+            }
+            if (count >= n) setTimeout(celebrate, 400);
+            return count;
+          }
+          return prev;
+        });
+        if (progress.current >= 1) return;
         raf = requestAnimationFrame(loop);
       };
-      loop();
+      raf = requestAnimationFrame(loop);
       stopMic.current = () => {
         cancelAnimationFrame(raf);
         stream.getTracks().forEach((t) => t.stop());
         setListening(false);
+        wind.current = 0;
+        setStrength(0);
       };
-    } catch {
-      alert("Geen toegang tot de microfoon. Tik dan maar op de kaarsjes!");
+    } catch (e) {
+      const msg = (e as Error).message || "";
+      setMicError(
+        msg.includes("https")
+          ? msg
+          : "Ik kan je microfoon niet gebruiken. Sta de microfoon toe (tik op het slotje of 'aA' naast het webadres) en probeer het opnieuw."
+      );
     }
   };
 
@@ -140,7 +185,7 @@ export default function Finale() {
         </p>
 
         <div className="relative mx-auto mt-6 h-[420px] w-full max-w-2xl md:h-[520px]">
-          <Cake3D age={content.meta.age} blown={out} onBlow={blow} className="absolute inset-0" />
+          <Cake3D age={content.meta.age} out={outCount} wind={wind} className="absolute inset-0" />
           {/* zwevende muzieknootjes tijdens het liedje */}
           {singing &&
             Array.from({ length: 10 }, (_, i) => (
@@ -161,12 +206,33 @@ export default function Finale() {
             <p className="text-sm text-soft/70">
               <T path="finale.blowHint" />
             </p>
-            <button
-              onClick={listening ? () => stopMic.current() : startMic}
-              className="rounded-full border border-pink/50 px-5 py-2.5 text-sm font-semibold text-soft hover:bg-pink/15"
-            >
-              {listening ? "🎤 Ik luister… blaas maar!" : "🎤 Blaas echt via je microfoon"}
-            </button>
+            {!listening ? (
+              <motion.button
+                whileTap={{ scale: 0.95 }}
+                animate={{ scale: [1, 1.04, 1] }}
+                transition={{ repeat: Infinity, duration: 1.6 }}
+                onClick={startMic}
+                className="rounded-full bg-gradient-to-r from-pink to-hot px-7 py-3.5 font-display text-sm font-bold uppercase tracking-wider text-white shadow-[0_0_40px_rgba(255,46,147,.5)]"
+              >
+                🎤 Ik ben klaar om te blazen
+              </motion.button>
+            ) : (
+              <div className="w-full max-w-xs">
+                <div className="mb-2 text-sm font-semibold text-white">{strength > 0.3 ? "Harder! 🌬️" : "Blaas maar in je microfoon…"}</div>
+                <div className="h-3 overflow-hidden rounded-full bg-white/10">
+                  <div className="h-full rounded-full bg-gradient-to-r from-soft via-pink to-hot transition-[width] duration-75" style={{ width: `${strength * 100}%` }} />
+                </div>
+                <div className="mt-2 text-xs text-soft/60">
+                  {outCount}/{n} kaarsjes uit
+                </div>
+              </div>
+            )}
+            {micError && <p className="max-w-sm text-xs text-red-300">{micError}</p>}
+            {editing && (
+              <button onClick={() => { setOutCount(n); celebrate(); }} className="text-[11px] text-soft/50 underline">
+                (alleen voor jou in bewerkmodus: test zonder blazen)
+              </button>
+            )}
           </div>
         ) : (
           <motion.div initial={{ opacity: 0, y: 30 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.6 }}>

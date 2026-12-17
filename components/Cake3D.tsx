@@ -7,7 +7,7 @@ import { useHeartGeometry } from "./Hearts3D";
 
 const SPRINKLE = ["#ffffff", "#ff2e93", "#b69cff", "#d9ff3d", "#7ad7ff", "#ffd27a"];
 
-function Candle({ angle, radius, y, i, blown, color }: { angle: number; radius: number; y: number; i: number; blown: boolean; color: string }) {
+function Candle({ angle, radius, y, i, blown, color, wind }: { angle: number; radius: number; y: number; i: number; blown: boolean; color: string; wind: { current: number } }) {
   const flame = useRef<THREE.Group>(null);
   const smoke = useRef<THREE.Mesh>(null);
   const t0 = useRef<number | null>(null);
@@ -17,14 +17,19 @@ function Candle({ angle, radius, y, i, blown, color }: { angle: number; radius: 
 
   useFrame((state) => {
     const t = state.clock.elapsedTime;
-    if (blown && t0.current === null) t0.current = t + (i % 20) * 0.035; // golf van uitgaande kaarsjes
+    if (blown && t0.current === null) t0.current = t;
+    if (!blown) t0.current = null;
+    const w = wind.current;
     const since = t0.current === null ? -1 : t - t0.current;
     const f = flame.current;
     if (f) {
       if (since < 0) {
-        const n = Math.sin(t * 13 + i) * 0.08 + Math.sin(t * 23 + i * 2) * 0.05;
-        f.scale.set(1 + n * 0.5, 1 + n, 1 + n * 0.5);
-        f.rotation.z = Math.sin(t * 7 + i) * 0.12;
+        // flakkert harder en buigt weg als ze blaast
+        const amp = 1 + w * 4;
+        const n = (Math.sin(t * 13 + i) * 0.08 + Math.sin(t * 23 + i * 2) * 0.05) * amp;
+        f.scale.set(1 + n * 0.5, Math.max(0.3, 1 + n - w * 0.45), 1 + n * 0.5);
+        f.rotation.z = Math.sin(t * 7 + i) * 0.12 * amp - w * 1.1;
+        f.rotation.x = w * 0.4 * Math.sin(t * 19 + i);
       } else {
         const s = Math.max(0, 1 - since * 6);
         f.scale.set(s, s * 0.6, s);
@@ -105,10 +110,22 @@ function Drips({ radius, y, color, count, seed }: { radius: number; y: number; c
   );
 }
 
-function Cake({ age, blown, onBlow }: { age: number; blown: boolean; onBlow: () => void }) {
+function Cake({ age, out, wind }: { age: number; out: number; wind: { current: number } }) {
   const heart = useHeartGeometry();
   const light = useRef<THREE.PointLight>(null);
   const n = Math.max(1, Math.min(age, 30));
+  const blown = out >= n;
+  // willekeurige volgorde waarin kaarsjes uitgaan
+  const order = useMemo(() => {
+    const a = Array.from({ length: n }, (_, i) => i);
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [a[i], a[j]] = [a[j], a[i]];
+    }
+    const rank: number[] = [];
+    a.forEach((c, r) => (rank[c] = r));
+    return rank;
+  }, [n]);
   const sprinkles = useMemo(
     () =>
       Array.from({ length: 70 }, (_, i) => {
@@ -125,17 +142,12 @@ function Cake({ age, blown, onBlow }: { age: number; blown: boolean; onBlow: () 
   useFrame((state) => {
     if (!light.current) return;
     const t = state.clock.elapsedTime;
-    const target = blown ? 0 : 6 + Math.sin(t * 17) * 0.8 + Math.sin(t * 31) * 0.5;
+    const target = (blown ? 0 : 6 * (1 - out / n)) * (1 - wind.current * 0.5) + (blown ? 0 : Math.sin(t * 17) * 0.8 + Math.sin(t * 31) * 0.5);
     light.current.intensity = THREE.MathUtils.lerp(light.current.intensity, target, 0.15);
   });
 
   return (
-    <group
-      onClick={(e) => {
-        e.stopPropagation();
-        onBlow();
-      }}
-    >
+    <group>
       <pointLight ref={light} position={[0, 2.8, 0]} color="#ffb35c" distance={6} intensity={6} />
       {/* bord */}
       <mesh position={[0, 0, 0]}>
@@ -192,7 +204,8 @@ function Cake({ age, blown, onBlow }: { age: number; blown: boolean; onBlow: () 
           angle={(i / n) * Math.PI * 2}
           radius={n > 12 ? 0.85 : 0.6}
           y={1.84}
-          blown={blown}
+          blown={order[i] < out}
+          wind={wind}
           color={["#ff2e93", "#ffffff", "#b69cff", "#ffb3d9"][i % 4]}
         />
       ))}
@@ -200,7 +213,8 @@ function Cake({ age, blown, onBlow }: { age: number; blown: boolean; onBlow: () 
   );
 }
 
-export default function Cake3D({ age, blown, onBlow, className = "" }: { age: number; blown: boolean; onBlow: () => void; className?: string }) {
+export default function Cake3D({ age, out, wind, className = "" }: { age: number; out: number; wind: { current: number }; className?: string }) {
+  const blown = out >= Math.max(1, Math.min(age, 30));
   const wrap = useRef<HTMLDivElement>(null);
   const [visible, setVisible] = useState(true);
   const [touch, setTouch] = useState(false);
@@ -228,7 +242,7 @@ export default function Cake3D({ age, blown, onBlow, className = "" }: { age: nu
           <Lightformer form="rect" intensity={3} position={[-5, 1, 2]} rotation-y={Math.PI / 2} scale={[6, 2, 1]} color="#ff2e93" />
           <Lightformer form="rect" intensity={2} position={[5, 1, 2]} rotation-y={-Math.PI / 2} scale={[6, 2, 1]} color="#b69cff" />
         </Environment>
-        <Cake age={age} blown={blown} onBlow={onBlow} />
+        <Cake age={age} out={out} wind={wind} />
         {blown && <Sparkles count={60} scale={[5, 4, 5]} position={[0, 2, 0]} size={4} speed={0.8} color="#ffd6ea" />}
         <OrbitControls
           target={[0, 0.9, 0]}

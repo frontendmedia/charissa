@@ -55,6 +55,8 @@ export interface Track {
   url: string;
   genre?: string;
   spotifyUrl?: string;
+  /** Starten vanaf (seconden) */
+  start?: number;
 }
 
 export interface Content {
@@ -90,5 +92,7 @@ export interface Content {
     yesMessage: string;
   };
   music: { tracks: Track[] };
+  /** Tekstgroottes per tekstveld (1 = standaard) */
+  styles: Record<string, number>;
   updatedAt?: string;
 }

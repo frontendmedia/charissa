@@ -440,7 +440,7 @@ function cycle(key: string, list: (() => void)[]) {
 }
 const rnd = (a: number, b: number) => a + Math.random() * (b - a);
 
-export const fx = {
+export const fx: Record<string, any> & { kalimba: (f?: number) => void; chord: (i: number) => void } = {
   zap: run((c, t) => {
     const o = c.createOscillator();
     o.type = "sawtooth";
@@ -662,4 +662,10 @@ Object.assign(sfx, {
     note(NOTE(n) * 2, c.currentTime + 0.01, 1.1, timbres[Math.floor(i / 7) % 3], 0.12);
     if (i % 4 === 3) fx.sparkle();
   },
+});
+
+/** Zacht "pff" als een kaarsje uitgaat, elke keer net anders */
+(fx as Record<string, unknown>).puff = run((c, t) => {
+  noise(t, 0.18 + Math.random() * 0.1, 0.12, "lowpass", 1200 + Math.random() * 800, 300, 0.7, 0.01);
+  osc("sine", 900 + Math.random() * 600, t, 0.08, 0.02, out(), 400);
 });

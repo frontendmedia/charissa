@@ -8,6 +8,21 @@ import type { Media } from "@/lib/types";
 /* ----------------------------------------------------------------
    Tekst die je direct op de pagina kunt aanklikken en aanpassen
 ------------------------------------------------------------------*/
+/** Stabiele sleutel voor een tekstveld: lijst-posities worden vervangen door het id van het item,
+ *  zodat een aangepaste tekstgrootte meeverhuist als je items verplaatst. */
+export function styleKey(content: unknown, path: string) {
+  const parts = path.split(".");
+  let cur: unknown = content;
+  return parts
+    .map((p) => {
+      const next = cur == null ? undefined : (cur as Record<string, unknown>)[p];
+      const out = Array.isArray(cur) && next && typeof next === "object" && "id" in (next as object) ? `#${(next as { id: string }).id}` : p;
+      cur = next;
+      return out;
+    })
+    .join(".");
+}
+
 export function T({
   path,
   as = "span",
@@ -24,8 +39,11 @@ export function T({
 }) {
   const { content, editing, update } = useEdit();
   const value = (getPath(content, path) as string) ?? "";
-  const ref = useRef<HTMLElement>(null);
+  const ref = useRef<HTMLSpanElement>(null);
   const Tag = as;
+  const key = styleKey(content, path);
+  const scale = content.styles?.[key] ?? 1;
+  const style = scale !== 1 ? { fontSize: `${scale}em` } : undefined;
 
   useEffect(() => {
     if (editing && ref.current && document.activeElement !== ref.current) {
@@ -34,25 +52,100 @@ export function T({
   }, [editing, value]);
 
   if (!editing) {
-    return <Tag className={`whitespace-pre-line ${className}`}>{format ? format(value) : value}</Tag>;
+    return (
+      <Tag className={`whitespace-pre-line ${className}`}>
+        {style ? <span style={style}>{format ? format(value) : value}</span> : format ? format(value) : value}
+      </Tag>
+    );
   }
   return (
-    <Tag
-      ref={ref}
-      data-editable="true"
-      data-placeholder={placeholder}
-      contentEditable
-      suppressContentEditableWarning
-      spellCheck
-      className={`whitespace-pre-line ${className}`}
-      onClick={(e: React.MouseEvent) => e.stopPropagation()}
-      onPointerDown={(e: React.PointerEvent) => e.stopPropagation()}
-      onKeyDown={(e: React.KeyboardEvent) => e.stopPropagation()}
-      onBlur={(e: React.FocusEvent<HTMLElement>) => {
-        const v = e.currentTarget.innerText.replace(/\n{3,}/g, "\n\n").trim();
-        if (v !== value) update(path, v);
-      }}
-    />
+    <Tag className={`whitespace-pre-line ${className}`}>
+      <span
+        ref={ref}
+        style={style}
+        data-editable="true"
+        data-fskey={key}
+        data-placeholder={placeholder}
+        contentEditable
+        suppressContentEditableWarning
+        spellCheck
+        onClick={(e: React.MouseEvent) => e.stopPropagation()}
+        onPointerDown={(e: React.PointerEvent) => e.stopPropagation()}
+        onKeyDown={(e: React.KeyboardEvent) => e.stopPropagation()}
+        onBlur={(e: React.FocusEvent<HTMLElement>) => {
+          const v = e.currentTarget.innerText.replace(/\n{3,}/g, "\n\n").trim();
+          if (v !== value) update(path, v);
+        }}
+      />
+    </Tag>
+  );
+}
+
+/* Zwevende knoppen om de tekstgrootte aan te passen van het tekstveld waarin je typt */
+export function FontSizeBar() {
+  const { content, editing, update } = useEdit();
+  const [target, setTarget] = useState<{ key: string; rect: DOMRect } | null>(null);
+
+  useEffect(() => {
+    if (!editing) return setTarget(null);
+    const refresh = () => {
+      const el = document.activeElement as HTMLElement | null;
+      if (el?.dataset?.fskey) setTarget({ key: el.dataset.fskey, rect: el.getBoundingClientRect() });
+      else setTarget(null);
+    };
+    document.addEventListener("focusin", refresh);
+    document.addEventListener("focusout", () => setTimeout(refresh, 0));
+    window.addEventListener("scroll", refresh, true);
+    window.addEventListener("resize", refresh);
+    return () => {
+      document.removeEventListener("focusin", refresh);
+      window.removeEventListener("scroll", refresh, true);
+      window.removeEventListener("resize", refresh);
+    };
+  }, [editing]);
+
+  // na het aanpassen opnieuw meten
+  useEffect(() => {
+    const el = document.activeElement as HTMLElement | null;
+    if (target && el?.dataset?.fskey === target.key) {
+      const r = el.getBoundingClientRect();
+      if (r.top !== target.rect.top || r.height !== target.rect.height) setTarget({ key: target.key, rect: r });
+    }
+  }, [content.styles, target]);
+
+  if (!target || target.rect.bottom < 60 || target.rect.top > window.innerHeight - 20) return null;
+  const cur = content.styles?.[target.key] ?? 1;
+  const set = (v: number) => {
+    const next = { ...(content.styles || {}) };
+    const r = Math.round(Math.min(3, Math.max(0.4, v)) * 100) / 100;
+    if (r === 1) delete next[target.key];
+    else next[target.key] = r;
+    update("styles", next);
+  };
+  const top = Math.max(8, target.rect.top - 46);
+  const left = Math.min(window.innerWidth - 230, Math.max(8, target.rect.left));
+  const btn = "grid h-8 min-w-8 place-items-center rounded-full px-2 text-xs font-bold text-white hover:bg-pink";
+  return (
+    <div
+      className="fixed z-[97] flex items-center gap-1 rounded-full border border-pink/40 bg-black/90 p-1 shadow-2xl backdrop-blur"
+      style={{ top, left }}
+      onMouseDown={(e) => e.preventDefault()}
+      onPointerDown={(e) => e.preventDefault()}
+    >
+      <span className="pl-2 pr-1 text-[10px] uppercase tracking-widest text-soft/70">Grootte</span>
+      <button className={btn} onClick={() => set(cur - 0.1)} title="Kleiner">
+        A−
+      </button>
+      <span className="w-11 text-center text-xs tabular-nums text-soft">{Math.round(cur * 100)}%</span>
+      <button className={btn} onClick={() => set(cur + 0.1)} title="Groter">
+        A+
+      </button>
+      {cur !== 1 && (
+        <button className={`${btn} text-soft/70`} onClick={() => set(1)} title="Standaard">
+          ↺
+        </button>
+      )}
+    </div>
   );
 }
 

@@ -12,7 +12,7 @@ export async function POST(req: Request) {
       onBeforeGenerateToken: async () => {
         if (!(await isAdmin())) throw new Error("Niet ingelogd");
         return {
-          allowedContentTypes: ["image/*", "video/*", "audio/*"],
+          allowedContentTypes: ["image/*", "video/*", "audio/*", "application/octet-stream"],
           maximumSizeInBytes: 500 * 1024 * 1024,
           addRandomSuffix: true,
         };

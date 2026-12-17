@@ -451,7 +451,7 @@ export const defaultContent: Content = {
   finale: {
     title: "Gefeliciteerd, Charissa",
     text: "Twintig jaar. Twintig redenen. En de eerste van hopelijk heel veel verjaardagen die ik met jou mag vieren.",
-    blowHint: "Doe een wens en blaas de kaarsjes uit (of tik op de taart)",
+    blowHint: "Doe een wens en blaas de kaarsjes uit. Echt blazen, in je microfoon!",
     wish: "Wens gedaan. Ik hoop dat hij uitkomt, en ik ga in ieder geval mijn best doen.",
     question: "Ga je met mij het volgende hoofdstuk in?",
     yes: "JA",
@@ -459,4 +459,5 @@ export const defaultContent: Content = {
     yesMessage: "Ik wist het. Op naar alles wat nog komt. Ik hou van je.",
   },
   music: { tracks: [] },
+  styles: {},
 };

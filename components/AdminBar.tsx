@@ -2,8 +2,10 @@
 import { useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { useEdit } from "./EditContext";
-import { Field, UploadButton } from "./Editable";
+import { Field, UploadButton, FontSizeBar } from "./Editable";
 import { uid } from "@/lib/utils";
+import { storageInfo } from "@/lib/upload";
+import { useEffect } from "react";
 import type { Content } from "@/lib/types";
 
 function toLocalInput(iso: string) {
@@ -17,6 +19,18 @@ function Settings({ onClose }: { onClose: () => void }) {
   const { content, update, replaceAll } = useEdit();
   const file = useRef<HTMLInputElement>(null);
   const tracks = content.music.tracks;
+  const [store, setStore] = useState<string>("Opslag controleren…");
+  useEffect(() => {
+    storageInfo().then((i) =>
+      setStore(
+        !i.ok
+          ? `⚠️ ${i.error}`
+          : i.kind === "local"
+          ? "✓ Lokaal opgeslagen (map data/)"
+          : `✓ Vercel Blob (${i.access === "private" ? "privé" : "openbaar"})${i.direct ? "" : " · grote video's: zet BLOB_READ_WRITE_TOKEN"}`
+      )
+    );
+  }, []);
   const input = "w-full rounded-lg bg-black/40 border border-pink/30 px-2.5 py-1.5 text-xs text-blush focus:outline-none focus:border-pink";
 
   const exportJson = () => {
@@ -39,6 +53,8 @@ function Settings({ onClose }: { onClose: () => void }) {
         <h2 className="font-display text-lg font-bold">Instellingen</h2>
         <button onClick={onClose} className="text-xl">✕</button>
       </div>
+
+      <p className={`rounded-xl px-3 py-2 text-xs ${store.startsWith("⚠️") ? "bg-red-500/15 text-red-200" : "bg-white/5 text-soft/80"}`}>{store}</p>
 
       <h3 className="mb-2 mt-6 font-display text-xs uppercase tracking-widest text-pink">Algemeen</h3>
       <div className="grid grid-cols-2 gap-3">
@@ -178,6 +194,7 @@ export default function AdminBar() {
       {error && (
         <div className="fixed left-4 top-20 z-[96] rounded-full bg-red-500 px-4 py-2 text-xs text-white">{error}</div>
       )}
+      <FontSizeBar />
       <AnimatePresence>{settings && <Settings onClose={() => setSettings(false)} />}</AnimatePresence>
     </>
   );

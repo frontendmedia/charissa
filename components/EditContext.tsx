@@ -66,8 +66,13 @@ export function EditProvider({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(ref.current),
       });
-      if (!res.ok) throw new Error((await res.json()).error || "Opslaan mislukt");
-      const j = await res.json();
+      let j: { error?: string; updatedAt?: string } = {};
+      try {
+        j = await res.json();
+      } catch {
+        j = { error: `Server gaf fout ${res.status}` };
+      }
+      if (!res.ok) throw new Error(j.error || `Opslaan mislukt (${res.status})`);
       setLastSaved(j.updatedAt);
       setDirty(false);
       return true;
