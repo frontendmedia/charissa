@@ -46,10 +46,15 @@ Je krijgt een link als `charissa-xxx.vercel.app`. Onder **Settings → Domains**
    - **⚙️**: instellingen, muziek uploaden, de aftelklok en een backup.
 3. Overal waar foto's kunnen staan zie je een knop **📸 Foto's / video's toevoegen**. Je kunt er meerdere tegelijk kiezen.
 4. Elk blok heeft **↑ ↓ ✕** om het te verplaatsen of te verwijderen.
-5. **Tekstgrootte:** klik in een tekst. Erboven verschijnt een balkje met **A− / A+**, waarmee je die ene tekst kleiner of groter maakt; **↺** zet hem terug.
-6. In de tijdlijn staan tussen de blokken de knoppen **＋ moment hier** en **＋ losse foto's hier**.
+5. **Foto's en video's bijsnijden:** klik op **✂️** op een foto of video. Je kunt dan:
+   - slepen om te kiezen wat er in beeld staat;
+   - inzoomen met de schuifbalk;
+   - een vorm kiezen: vierkant, staand, hoog, liggend, breed of origineel;
+   - de grootte kiezen in de collage of filmrol (klein, normaal, groot of breed).
+6. **Tekstgrootte:** klik in een tekst. Erboven verschijnt een balkje met **A− / A+**, waarmee je die ene tekst kleiner of groter maakt; **↺** zet hem terug.
+7. In de tijdlijn staan tussen de blokken de knoppen **＋ moment hier** en **＋ losse foto's hier**.
    - Een **moment** is een grote herinnering met datum, plek, tekst, foto's, een quote en eventueel een Spotify-link.
-   - **Losse foto's** zijn een filmrol met foto's en video's van de dagen ertussen.
+   - **Losse foto's** zijn een strook met foto's en video's van de dagen ertussen. Titel en tekst mogen leeg blijven; dan zie je alleen de foto's.
 6. In de Wrapped-slides kun je `{dagen}`, `{uren}`, `{momenten}`, `{raves}` en `{fotos}` typen; die worden automatisch ingevuld.
    Raves worden geteld aan de hand van het label "Rave" in de tijdlijn.
 
@@ -79,7 +84,7 @@ Het geluid staat altijd aan; ze kan het niet uitzetten.
 - **Cadeau:** openscheuren aan het lipje.
 - **Woord voor woord:** een tekst die oplicht terwijl ze scrolt. Zet \*sterretjes\* om een woord om het roze te maken.
 - **Wereldbol:** al scrollend vliegt ze van Groningen naar Kos.
-- **Filmrol:** een 3D-carrousel met al jullie foto's, die vanzelf verschijnt zodra er minstens 3 foto's in de tijdlijn staan.
+- **Filmrol:** een 3D-carrousel met jouw favoriete filmpjes (en eventueel foto's). Voeg ze toe in bewerkmodus met **🎬 Filmpjes toevoegen**. Tikt ze op een filmpje, dan speelt het met geluid.
 - **Kraskaart met gummetje:** ze poetst de kaart schoon met een gum om de geheime foto en tekst te zien. Kies de foto in bewerkmodus.
 - **Roze rozen (3D):** een boeket dat openbloeit terwijl ze scrolt, met vallende blaadjes. Eén roos per maand samen, plus één voor haar verjaardag.
 - **Brief:** ze moet het hartje vasthouden om de envelop te openen.
@@ -92,6 +97,12 @@ Het geluid staat altijd aan; ze kan het niet uitzetten.
 - Bekijk de site één keer op je telefoon met **Bewerken** uit. Zo ziet zij het ook.
 - Foto's van je telefoon zijn vaak groot. Dat is geen probleem, maar met wifi gaat uploaden sneller.
 - Voor de taart moet ze de microfoon toestaan. Test dit zelf even op je telefoon (in bewerkmodus staat er ook een testknop zonder blazen, alleen voor jou).
+
+## Teksten
+
+Alle standaardteksten zijn informeel en simpel geschreven. Heb je al dingen opgeslagen? Teksten die je zelf hebt aangepast blijven gewoon staan. Alleen teksten die je nooit hebt aangeraakt krijgen automatisch de nieuwe versie.
+
+Onderaan de tijdlijn staat "En nog zoveel meer", met losse woordjes eronder. Die woordjes pas je in bewerkmodus aan; zet een komma tussen elk woordje.
 
 ## Telefoon
 

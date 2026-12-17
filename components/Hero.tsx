@@ -71,7 +71,7 @@ export default function Hero() {
           <span className="h-2 w-2 animate-pulse rounded-full bg-pink" />
           Samen sinds {shortDate(content.meta.togetherSince)} · <b className="text-white">{days} dagen</b> · {(days * 24).toLocaleString("nl-NL")} uur
         </motion.div>
-        <p className="mt-6 text-[10px] uppercase tracking-[0.3em] text-soft/50">tik op het hart</p>
+        <p className="mt-6 text-[10px] uppercase tracking-[0.3em] text-soft/50">tik op het hartje</p>
       </motion.div>
 
       <motion.div

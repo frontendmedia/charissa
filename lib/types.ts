@@ -5,6 +5,14 @@ export interface Media {
   url: string;
   kind: MediaKind;
   caption?: string;
+  /** Uitsnede: welk punt van de foto in beeld staat (0–100%) */
+  pos?: { x: number; y: number };
+  /** Inzoomen (1 = normaal) */
+  zoom?: number;
+  /** Vorm van het kader */
+  aspect?: "auto" | "square" | "portrait" | "tall" | "landscape" | "wide" | "original";
+  /** Grootte in de collage / filmrol */
+  size?: "s" | "m" | "l" | "wide";
 }
 
 export type TimelineTag = "" | "Rave" | "Familie" | "Reis" | "Uit eten" | "Feestje" | "Mijlpaal" | "Wij";
@@ -76,9 +84,10 @@ export interface Content {
   gate: { kicker: string; line: string; from: string; hint: string };
   hero: { kicker: string; subtitle: string; scrollHint: string };
   wrapped: { title: string; intro: string; button: string; slides: WrappedSlide[] };
-  timeline: { title: string; intro: string; items: TimelineItem[] };
+  timeline: { title: string; intro: string; items: TimelineItem[]; outroTitle: string; outroText: string; outroWords: string };
   rave: { title: string; text: string; quote: string; tracksTitle: string; tracks: Track[] };
   statement: { text: string };
+  filmroll: { title: string; kicker: string; items: Media[] };
   roses: { kicker: string; title: string; text: string };
   distance: { kicker: string; km: number; text: string; arrived: string };
   secret: { title: string; intro: string; photo?: Media; message: string };

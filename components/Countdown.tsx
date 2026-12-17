@@ -28,7 +28,7 @@ export default function Countdown({ revealAt, name }: { revealAt: string; name: 
         💗
       </motion.div>
       <h1 className="relative mt-6 font-serif text-5xl italic text-white md:text-7xl">Nog even geduld, {name}</h1>
-      <p className="relative mt-3 text-soft/70">Er wordt iets ingepakt. Het gaat open op jouw verjaardag.</p>
+      <p className="relative mt-3 text-soft/70">Er wordt nog iets ingepakt. Op je verjaardag mag je het openmaken.</p>
       <div className="relative mt-12 flex gap-3 md:gap-6">
         {parts.map((p) => (
           <div key={p.l} className="w-20 rounded-2xl border border-pink/30 bg-black/40 py-4 backdrop-blur md:w-28">

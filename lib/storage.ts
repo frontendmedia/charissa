@@ -4,6 +4,7 @@ import path from "path";
 import { put, list, del, get } from "@vercel/blob";
 import type { Content } from "./types";
 import { defaultContent } from "./defaultContent";
+import { legacyContent } from "./legacyDefaults";
 
 /** Vercel Blob is gekoppeld (met token, of via OIDC met een store-id) */
 export const blobEnabled = () => !!(process.env.BLOB_READ_WRITE_TOKEN || process.env.BLOB_STORE_ID);
@@ -58,7 +59,32 @@ const HISTORY_DIR = path.join(DATA_DIR, "history");
 export const UPLOAD_DIR = path.join(DATA_DIR, "uploads");
 
 /** Vult ontbrekende velden aan met de standaardinhoud (handig na updates). */
-function withDefaults(c: Partial<Content>): Content {
+/** Teksten die je nooit hebt aangepast (nog precies de oude standaardtekst) krijgen de nieuwe standaardtekst.
+ *  Alles wat je zelf hebt veranderd of toegevoegd blijft gewoon staan. */
+function migrate(saved: unknown, legacy: unknown, fresh: unknown): unknown {
+  if (typeof saved === "string") return saved === legacy && typeof fresh === "string" ? fresh : saved;
+  if (Array.isArray(saved)) {
+    const byId = (arr: unknown, id: unknown) =>
+      Array.isArray(arr) ? arr.find((x) => x && typeof x === "object" && (x as { id?: unknown }).id === id) : undefined;
+    return saved.map((item, i) => {
+      const id = item && typeof item === "object" ? (item as { id?: unknown }).id : undefined;
+      const l = id !== undefined ? byId(legacy, id) : Array.isArray(legacy) ? legacy[i] : undefined;
+      const f = id !== undefined ? byId(fresh, id) : Array.isArray(fresh) ? fresh[i] : undefined;
+      return migrate(item, l, f);
+    });
+  }
+  if (saved && typeof saved === "object") {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(saved)) {
+      out[k] = migrate(v, (legacy as Record<string, unknown> | undefined)?.[k], (fresh as Record<string, unknown> | undefined)?.[k]);
+    }
+    return out;
+  }
+  return saved;
+}
+
+function withDefaults(raw: Partial<Content>): Content {
+  const c = migrate(raw, legacyContent, defaultContent) as Partial<Content>;
   const d = defaultContent as unknown as Record<string, Record<string, unknown>>;
   const out: Record<string, unknown> = {};
   for (const key of Object.keys(d)) {

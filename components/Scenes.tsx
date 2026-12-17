@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { AnimatePresence, motion, useMotionValueEvent, useScroll, useTransform, type MotionValue } from "framer-motion";
 import confetti from "canvas-confetti";
-import { T, MediaView, UploadButton, toMedia } from "./Editable";
+import { T, MediaView, UploadButton, toMedia, CropButton, ListControls, aspectClass } from "./Editable";
 import { useEdit } from "./EditContext";
 import { useLightbox } from "./Lightbox";
 import { SectionTitle, PetalRain } from "./Effects";
@@ -127,7 +127,7 @@ export function Distance() {
                 </motion.p>
               )}
             </AnimatePresence>
-            {p < 0.02 && <p className="mt-6 text-xs uppercase tracking-[0.3em] text-soft/50">scroll om te vliegen ✈︎</p>}
+            {p < 0.02 && <p className="mt-6 text-xs uppercase tracking-[0.3em] text-soft/50">scroll maar, dan vliegen we ✈︎</p>}
           </div>
         </div>
       </div>
@@ -148,26 +148,54 @@ function GalleryCard({ m, i, n, progress, onOpen }: { m: Media; i: number; n: nu
     <motion.button
       onClick={onOpen}
       style={{ rotateY, scale, y }}
-      className="relative w-[64vw] shrink-0 bg-white p-2.5 pb-10 shadow-[0_30px_80px_-20px_rgba(0,0,0,.8)] md:w-[26vw]"
+      className={`relative shrink-0 bg-white p-2.5 pb-10 shadow-[0_30px_80px_-20px_rgba(0,0,0,.8)] ${
+        m.size === "s" ? "w-[48vw] md:w-[18vw]" : m.size === "l" ? "w-[80vw] md:w-[36vw]" : "w-[64vw] md:w-[26vw]"
+      }`}
     >
-      <MediaView media={m} className="aspect-[4/5] w-full" />
+      <MediaView media={m} className={`${aspectClass(m, "aspect-[4/5]")} w-full`} />
+      {m.kind === "video" && <span className="absolute left-4 top-4 rounded-full bg-black/60 px-2.5 py-1 text-[10px] text-white">▶ tik voor geluid</span>}
       {m.caption && <span className="absolute bottom-2 left-0 right-0 text-center font-hand text-2xl text-hot">{m.caption}</span>}
     </motion.button>
   );
 }
 
 export function Gallery() {
-  const { content, editing } = useEdit();
+  const { content, editing, update } = useEdit();
   const open = useLightbox();
-  const all = useMemo(() => content.timeline.items.flatMap((it) => it.media.filter((m) => m.url)), [content.timeline.items]);
-  if (all.length < 3) {
-    return editing ? (
-      <div className="mx-auto max-w-xl rounded-2xl border border-dashed border-pink/40 p-6 text-center text-sm text-soft/70">
-        🎞️ Hier komt een 3D-filmrol met al jullie foto&apos;s. Hij verschijnt vanzelf zodra er minstens 3 foto&apos;s of video&apos;s in de tijdlijn staan.
-      </div>
-    ) : null;
+  const items = (content.filmroll?.items || []).filter((m) => m.url);
+  if (editing) {
+    const all = content.filmroll?.items || [];
+    return (
+      <section className="px-6 py-24">
+        <div className="mb-8 text-center">
+          <T path="filmroll.kicker" as="div" className="block font-display text-[10px] font-bold uppercase tracking-[0.4em] text-pink" />
+          <T path="filmroll.title" as="h2" className="mt-2 block font-serif text-5xl italic text-white md:text-7xl" />
+          <p className="mx-auto mt-3 max-w-md text-xs text-soft/60">
+            Zet hier je favoriete filmpjes (en foto&apos;s). Op de site draaien ze in 3D voorbij terwijl ze scrolt; tik op een filmpje en het speelt met geluid.
+          </p>
+        </div>
+        <div className="mx-auto grid max-w-5xl grid-cols-2 gap-4 md:grid-cols-4">
+          {all.map((m, i) => (
+            <div key={m.id} className="relative bg-white p-2 pb-3 shadow-xl">
+              <MediaView media={m} className={`${aspectClass(m, "aspect-[4/5]")} w-full`} />
+              <div className="absolute right-1 top-1 flex scale-90 gap-1">
+                <CropButton path={`filmroll.items.${i}`} sizes={["s", "m", "l"]} />
+                <ListControls path="filmroll.items" index={i} />
+              </div>
+              <T path={`filmroll.items.${i}.caption`} as="p" placeholder="onderschrift…" className="mt-2 block text-center font-hand text-lg text-hot" />
+            </div>
+          ))}
+          <div className="grid aspect-[4/5] place-items-center rounded border-2 border-dashed border-pink/40 p-4 text-center">
+            <UploadButton accept="video/*,image/*" onUploaded={(u) => update("filmroll.items", [...all, ...toMedia(u)])}>
+              🎬 Filmpjes toevoegen
+            </UploadButton>
+          </div>
+        </div>
+      </section>
+    );
   }
-  return <GalleryScroll all={all} onOpen={(i) => open(all, i, "Onze filmrol")} />;
+  if (!items.length) return null;
+  return <GalleryScroll all={items} onOpen={(i) => open(items, i, content.filmroll.title)} />;
 }
 
 function GalleryScroll({ all, onOpen }: { all: Media[]; onOpen: (i: number) => void }) {
@@ -185,11 +213,11 @@ function GalleryScroll({ all, onOpen }: { all: Media[]; onOpen: (i: number) => v
   }, [all.length]);
 
   return (
-    <section ref={ref} className="relative" style={{ height: `${Math.max(250, all.length * 38)}vh` }}>
+    <section ref={ref} id="filmrol" className="relative" style={{ height: `${Math.max(200, all.length * 45)}vh` }}>
       <div className="sticky top-0 flex h-[100svh] flex-col justify-center overflow-hidden">
         <div className="mb-8 px-6 text-center">
-          <div className="font-display text-[10px] font-bold uppercase tracking-[0.4em] text-pink">{all.length} herinneringen</div>
-          <h2 className="mt-2 font-serif text-5xl italic text-white md:text-7xl">Onze filmrol</h2>
+          <T path="filmroll.kicker" as="div" className="block font-display text-[10px] font-bold uppercase tracking-[0.4em] text-pink" />
+          <T path="filmroll.title" as="h2" className="mt-2 block font-serif text-5xl italic text-white md:text-7xl" />
         </div>
         <div style={{ perspective: 1400 }}>
           <motion.div ref={track} style={{ x }} className="flex w-max items-center gap-8 px-[18vw] md:gap-14 md:px-[37vw]">
@@ -406,12 +434,13 @@ export function Secret() {
             </AnimatePresence>
           )}
         </div>
-        {!editing && !revealed && <p className="mt-4 text-center text-xs text-soft/60">pak het gummetje en poets de kaart schoon</p>}
+        {!editing && !revealed && <p className="mt-4 text-center text-xs text-soft/60">pak de gum en gum maar weg</p>}
         {editing && (
           <div className="mt-4 flex justify-center">
             <UploadButton multiple={false} accept="image/*,video/*" onUploaded={(u) => update("secret.photo", toMedia(u)[0])}>
               📸 Geheime foto kiezen
             </UploadButton>
+            {content.secret.photo?.url && <CropButton path="secret.photo" className="ml-2 h-9 w-9" />}
           </div>
         )}
       </motion.div>

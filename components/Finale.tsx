@@ -134,7 +134,7 @@ export default function Finale() {
       setMicError(
         msg.includes("https")
           ? msg
-          : "Ik kan je microfoon niet gebruiken. Sta de microfoon toe (tik op het slotje of 'aA' naast het webadres) en probeer het opnieuw."
+          : "Ik kan je microfoon niet gebruiken. Zet je microfoon aan voor deze site (tik op het slotje of 'aA' naast het adres) en probeer het nog een keer."
       );
     }
   };
@@ -214,7 +214,7 @@ export default function Finale() {
                 onClick={startMic}
                 className="rounded-full bg-gradient-to-r from-pink to-hot px-7 py-3.5 font-display text-sm font-bold uppercase tracking-wider text-white shadow-[0_0_40px_rgba(255,46,147,.5)]"
               >
-                🎤 Ik ben klaar om te blazen
+                🎤 Ik ben klaar, ik ga blazen
               </motion.button>
             ) : (
               <div className="w-full max-w-xs">
@@ -241,7 +241,7 @@ export default function Finale() {
             </p>
             {!singing && (
               <button onClick={sing} className="mt-4 rounded-full border border-pink/40 px-4 py-2 text-xs text-soft hover:bg-pink/15">
-                🎵 Speel het liedje nog een keer
+                🎵 Nog een keer het liedje
               </button>
             )}
 
@@ -271,7 +271,7 @@ export default function Finale() {
                         <T path="finale.no" />
                       </motion.button>
                     </div>
-                    {tries > 2 && <p className="mt-2 text-xs text-soft/50">die nee-knop doet het niet zo goed, geloof ik…</p>}
+                    {tries > 2 && <p className="mt-2 text-xs text-soft/50">huh, die nee-knop doet het niet echt…</p>}
                   </motion.div>
                 ) : (
                   <motion.div key="a" initial={{ opacity: 0, scale: 0.6 }} animate={{ opacity: 1, scale: 1 }} transition={{ type: "spring" }}>

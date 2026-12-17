@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useRef, useState, type ElementType } from "react";
+import { createPortal } from "react-dom";
 import { useEdit } from "./EditContext";
 import { uploadFile } from "@/lib/upload";
 import { getPath, uid } from "@/lib/utils";
@@ -320,7 +321,7 @@ export function sized(url: string, w: number) {
 }
 
 /* Video die alleen speelt als hij in beeld is (scheelt veel op telefoons) */
-function InViewVideo({ src, className, controls, autoPlay }: { src: string; className: string; controls: boolean; autoPlay: boolean }) {
+function InViewVideo({ src, className, controls, autoPlay, style }: { src: string; className: string; controls: boolean; autoPlay: boolean; style?: React.CSSProperties }) {
   const ref = useRef<HTMLVideoElement>(null);
   useEffect(() => {
     const v = ref.current;
@@ -341,6 +342,7 @@ function InViewVideo({ src, className, controls, autoPlay }: { src: string; clas
     <video
       ref={ref}
       src={src}
+      style={style}
       className={`object-cover ${className}`}
       muted={!controls}
       loop
@@ -351,6 +353,20 @@ function InViewVideo({ src, className, controls, autoPlay }: { src: string; clas
       disablePictureInPicture
     />
   );
+}
+
+const ASPECTS: Record<string, string> = {
+  square: "aspect-square",
+  portrait: "aspect-[4/5]",
+  tall: "aspect-[9/16]",
+  landscape: "aspect-[4/3]",
+  wide: "aspect-[16/9]",
+};
+/** Kaderklasse van een foto: eigen keuze, of de standaard van de plek waar hij staat */
+export function aspectClass(m: Media | undefined, fallback: string) {
+  if (!m?.aspect || m.aspect === "auto") return fallback;
+  if (m.aspect === "original") return "";
+  return ASPECTS[m.aspect];
 }
 
 /* Een foto of video, met mooie placeholder als er nog niks is */
@@ -375,18 +391,175 @@ export function MediaView({
       </div>
     );
   }
-  if (media.kind === "video") {
-    return <InViewVideo src={media.url} className={className} controls={controls} autoPlay={autoPlay} />;
-  }
+  const original = media.aspect === "original";
+  const framed = !controls && !original;
+  const x = media.pos?.x ?? 50;
+  const y = media.pos?.y ?? 50;
+  const z = media.zoom ?? 1;
+  const style: React.CSSProperties = framed
+    ? { objectPosition: `${x}% ${y}%`, transform: z !== 1 ? `scale(${z})` : undefined, transformOrigin: `${x}% ${y}%` }
+    : {};
+  const inner =
+    media.kind === "video" ? (
+      <InViewVideo src={media.url} className={framed ? "absolute inset-0 h-full w-full" : className} controls={controls} autoPlay={autoPlay} style={style} />
+    ) : (
+      // eslint-disable-next-line @next/next/no-img-element
+      <img
+        src={sized(media.url, size)}
+        alt={media.caption || ""}
+        loading="lazy"
+        decoding="async"
+        draggable={false}
+        style={style}
+        className={framed ? "absolute inset-0 h-full w-full object-cover" : `object-cover ${className} ${original ? "h-auto" : ""}`}
+      />
+    );
+  if (!framed) return inner;
+  return <div className={`relative overflow-hidden ${className}`}>{inner}</div>;
+}
+
+/* ----------------------------------------------------------------
+   Foto/video bijsnijden: verslepen, inzoomen, vorm en grootte kiezen
+------------------------------------------------------------------*/
+const ASPECT_OPTIONS: [Media["aspect"], string, string][] = [
+  ["auto", "Standaard", "4 / 5"],
+  ["square", "Vierkant", "1 / 1"],
+  ["portrait", "Staand", "4 / 5"],
+  ["tall", "Hoog", "9 / 16"],
+  ["landscape", "Liggend", "4 / 3"],
+  ["wide", "Breed", "16 / 9"],
+  ["original", "Origineel", ""],
+];
+const SIZE_LABELS: Record<string, string> = { s: "Klein", m: "Normaal", l: "Groot", wide: "Breed" };
+
+function CropModal({ path, sizes, onClose }: { path: string; sizes?: Media["size"][]; onClose: () => void }) {
+  const { content, update } = useEdit();
+  const m = getPath(content, path) as Media;
+  const drag = useRef<{ x: number; y: number; px: number; py: number } | null>(null);
+  const frame = useRef<HTMLDivElement>(null);
+  if (!m) return null;
+  const x = m.pos?.x ?? 50;
+  const y = m.pos?.y ?? 50;
+  const z = m.zoom ?? 1;
+  const ar = ASPECT_OPTIONS.find((o) => o[0] === (m.aspect || "auto"))?.[2] || "4 / 5";
+  const set = (patch: Partial<Media>) => update(path, { ...m, ...patch });
+
   return (
-    // eslint-disable-next-line @next/next/no-img-element
-    <img
-      src={sized(media.url, size)}
-      alt={media.caption || ""}
-      loading="lazy"
-      decoding="async"
-      draggable={false}
-      className={`object-cover ${className}`}
-    />
+    <div className="fixed inset-0 z-[99] grid place-items-center bg-black/85 p-4 backdrop-blur" onClick={onClose}>
+      <div className="w-full max-w-md rounded-3xl border border-pink/30 bg-[#140a18] p-5" onClick={(e) => e.stopPropagation()}>
+        <div className="mb-3 flex items-center justify-between">
+          <h3 className="font-display text-sm font-bold uppercase tracking-widest text-white">Bijsnijden</h3>
+          <button onClick={onClose} className="text-xl text-soft">✕</button>
+        </div>
+        <div className="flex justify-center">
+          <div
+            ref={frame}
+            className="relative w-full max-w-[300px] cursor-grab touch-none overflow-hidden rounded-xl bg-black active:cursor-grabbing"
+            style={{ aspectRatio: m.aspect === "original" ? undefined : ar }}
+            onPointerDown={(e) => {
+              e.currentTarget.setPointerCapture(e.pointerId);
+              drag.current = { x: e.clientX, y: e.clientY, px: x, py: y };
+            }}
+            onPointerMove={(e) => {
+              const d = drag.current;
+              const f = frame.current;
+              if (!d || !f) return;
+              const r = f.getBoundingClientRect();
+              const nx = Math.min(100, Math.max(0, d.px - ((e.clientX - d.x) / r.width) * 100 * (1.4 / z)));
+              const ny = Math.min(100, Math.max(0, d.py - ((e.clientY - d.y) / r.height) * 100 * (1.4 / z)));
+              set({ pos: { x: Math.round(nx), y: Math.round(ny) } });
+            }}
+            onPointerUp={() => (drag.current = null)}
+          >
+            {m.aspect === "original" ? (
+              <MediaView media={m} className="w-full" size={900} />
+            ) : (
+              <MediaView media={m} className="absolute inset-0 h-full w-full" size={900} />
+            )}
+            <div className="pointer-events-none absolute inset-0 grid grid-cols-3 grid-rows-3">
+              {Array.from({ length: 9 }, (_, i) => (
+                <div key={i} className="border border-white/15" />
+              ))}
+            </div>
+          </div>
+        </div>
+        {m.aspect !== "original" && <p className="mt-2 text-center text-[11px] text-soft/60">Sleep de foto om te bepalen wat er in beeld staat</p>}
+
+        <label className="mt-4 block text-[10px] uppercase tracking-widest text-soft/70">
+          Inzoomen · {Math.round(z * 100)}%
+          <input
+            type="range"
+            min={1}
+            max={3}
+            step={0.05}
+            value={z}
+            disabled={m.aspect === "original"}
+            onChange={(e) => set({ zoom: Number(e.target.value) })}
+            className="mt-1 w-full accent-pink"
+          />
+        </label>
+
+        <div className="mt-3 text-[10px] uppercase tracking-widest text-soft/70">Vorm</div>
+        <div className="mt-1 flex flex-wrap gap-1.5">
+          {ASPECT_OPTIONS.map(([k, label]) => (
+            <button
+              key={k}
+              onClick={() => set({ aspect: k })}
+              className={`rounded-full px-3 py-1.5 text-xs ${(m.aspect || "auto") === k ? "bg-pink text-white" : "bg-white/5 text-soft hover:bg-white/10"}`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+
+        {sizes && (
+          <>
+            <div className="mt-3 text-[10px] uppercase tracking-widest text-soft/70">Grootte</div>
+            <div className="mt-1 flex flex-wrap gap-1.5">
+              {sizes.map((k) => (
+                <button
+                  key={k}
+                  onClick={() => set({ size: k })}
+                  className={`rounded-full px-3 py-1.5 text-xs ${(m.size || "m") === k ? "bg-pink text-white" : "bg-white/5 text-soft hover:bg-white/10"}`}
+                >
+                  {SIZE_LABELS[k!]}
+                </button>
+              ))}
+            </div>
+          </>
+        )}
+
+        <div className="mt-5 flex justify-between">
+          <button onClick={() => set({ pos: undefined, zoom: undefined, aspect: undefined, size: undefined })} className="rounded-full border border-white/15 px-4 py-2 text-xs text-soft">
+            ↺ Herstellen
+          </button>
+          <button onClick={onClose} className="rounded-full bg-pink px-5 py-2 text-xs font-bold text-white">
+            Klaar
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** ✂️-knop op een foto of video (alleen in bewerkmodus) */
+export function CropButton({ path, sizes, className = "" }: { path: string; sizes?: Media["size"][]; className?: string }) {
+  const { editing } = useEdit();
+  const [open, setOpen] = useState(false);
+  if (!editing) return null;
+  return (
+    <>
+      <button
+        onClick={(e) => {
+          e.stopPropagation();
+          setOpen(true);
+        }}
+        className={`z-20 grid h-7 w-7 place-items-center rounded-full bg-black/70 text-xs text-white hover:bg-pink ${className}`}
+        title="Bijsnijden, zoomen en grootte"
+      >
+        ✂️
+      </button>
+      {open && createPortal(<CropModal path={path} sizes={sizes} onClose={() => setOpen(false)} />, document.body)}
+    </>
   );
 }

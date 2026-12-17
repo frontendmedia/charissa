@@ -82,7 +82,7 @@ function HoldEnvelope({ onOpen }: { onOpen: () => void }) {
         </motion.div>
       </button>
       <span className="absolute -bottom-10 left-0 right-0 text-center text-xs text-soft/60">
-        {pct > 0 ? "blijf vasthouden…" : "houd het hartje vast om de brief te openen"}
+        {pct > 0 ? "even volhouden…" : "hou het hartje even vast"}
       </span>
     </motion.div>
   );
