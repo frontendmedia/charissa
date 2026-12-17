@@ -34,7 +34,28 @@ function serverUpload(file: File, onProgress?: (pct: number) => void): Promise<s
   });
 }
 
-export async function uploadFile(file: File, _storage: "blob" | "local", onProgress?: (pct: number) => void): Promise<string> {
+/** Grote telefoonfoto's eerst verkleinen (max 2000px, jpg) zodat de site snel laadt */
+async function compress(file: File): Promise<File> {
+  if (!file.type.startsWith("image/") || file.type.includes("gif") || file.size < 600 * 1024) return file;
+  try {
+    const bmp = await createImageBitmap(file, { imageOrientation: "from-image" } as ImageBitmapOptions);
+    const scale = Math.min(1, 2000 / Math.max(bmp.width, bmp.height));
+    const w = Math.round(bmp.width * scale);
+    const h = Math.round(bmp.height * scale);
+    const cv = document.createElement("canvas");
+    cv.width = w;
+    cv.height = h;
+    cv.getContext("2d")!.drawImage(bmp, 0, 0, w, h);
+    const blob = await new Promise<Blob | null>((r) => cv.toBlob(r, "image/jpeg", 0.85));
+    if (!blob || blob.size >= file.size) return file;
+    return new File([blob], file.name.replace(/\.[^.]+$/, "") + ".jpg", { type: "image/jpeg" });
+  } catch {
+    return file;
+  }
+}
+
+export async function uploadFile(original: File, _storage: "blob" | "local", onProgress?: (pct: number) => void): Promise<string> {
+  const file = await compress(original);
   const info = await storageInfo();
   if (!info.ok) throw new Error(info.error || "Opslag werkt niet");
   if (info.kind === "blob" && info.direct) {

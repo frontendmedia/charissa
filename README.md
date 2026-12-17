@@ -64,6 +64,7 @@ Het geluid staat altijd aan; ze kan het niet uitzetten.
   - **＋ Spotify** (aanrader): plak een link naar een nummer (in Spotify: ⋯ → Delen → Link naar nummer kopiëren). De titel wordt automatisch ingevuld.
     Vul bij **start** in vanaf welk moment het nummer moet beginnen, bijvoorbeeld `1:05` voor de drop. Dat kun je later per nummer aanpassen.
     Let op: Spotify speelt het hele nummer alleen als ze in die browser bij Spotify is ingelogd; anders krijgt ze een fragment van 30 seconden.
+  - **Lichtshow op de maat:** druk bij een nummer op **▶ test** en tik daarna minstens 4× mee op de beat met **🥁**. Het tempo en de tel worden opgeslagen, zodat lichten, lasers en golven precies in de maat lopen (ook bij Spotify).
   - **🎧 Mp3's toevoegen**: meerdere tegelijk, ook met een startpunt. Bij mp3's reageren de discobal, lasers, flitsen en equalizer echt op de bas.
   - Geef elk nummer een **genre** (bijv. Techno, Hardcore, K-pop, Bruno Mars). Dan verschijnen er vanzelf filterknoppen, plus een shuffle-knop.
 - **Spotify:** plak bij een moment in de tijdlijn een link naar een nummer of playlist. Er verschijnt dan een speler bij dat moment.
@@ -91,6 +92,12 @@ Het geluid staat altijd aan; ze kan het niet uitzetten.
 - Bekijk de site één keer op je telefoon met **Bewerken** uit. Zo ziet zij het ook.
 - Foto's van je telefoon zijn vaak groot. Dat is geen probleem, maar met wifi gaat uploaden sneller.
 - Voor de taart moet ze de microfoon toestaan. Test dit zelf even op je telefoon (in bewerkmodus staat er ook een testknop zonder blazen, alleen voor jou).
+
+## Telefoon
+
+- Geluid op iPhone: de site zet de telefoon bij de eerste tik in "afspeelmodus", zodat de effecten ook hoorbaar zijn als de stil-schakelaar aan staat. Het volume moet wel omhoog staan.
+- Foto's worden bij het uploaden verkleind, en op de site in een lichte versie geladen. Foto's die je al hebt geüpload worden op een privé Blob-store ook automatisch lichter geladen.
+- 3D-onderdelen laden pas als je in de buurt scrolt, en zware effecten (korrel, vervaging) staan op telefoons uit.
 
 ## Technisch
 

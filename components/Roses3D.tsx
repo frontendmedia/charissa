@@ -1,4 +1,5 @@
 "use client";
+import { useNear, MAX_DPR } from "@/lib/useNear";
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
@@ -174,16 +175,11 @@ function Bouquet({ bloom, count }: { bloom: Ref; count: number }) {
 
 export default function Roses3D({ bloom, count, className = "" }: { bloom: Ref; count: number; className?: string }) {
   const wrap = useRef<HTMLDivElement>(null);
-  const [visible, setVisible] = useState(true);
-  useEffect(() => {
-    if (!wrap.current) return;
-    const io = new IntersectionObserver(([e]) => setVisible(e.isIntersecting), { rootMargin: "100px" });
-    io.observe(wrap.current);
-    return () => io.disconnect();
-  }, []);
+  const { near, visible } = useNear(wrap);
   return (
     <div ref={wrap} className={className}>
-      <Canvas frameloop={visible ? "always" : "never"} dpr={[1, 1.75]} camera={{ position: [0, 0.2, 5.6], fov: 40 }} gl={{ alpha: true, antialias: true }}>
+      {near && (
+      <Canvas frameloop={visible ? "always" : "never"} dpr={[1, MAX_DPR()]} camera={{ position: [0, 0.2, 5.6], fov: 40 }} gl={{ alpha: true, antialias: true }}>
         <ambientLight intensity={0.5} />
         <directionalLight position={[2, 4, 4]} intensity={1.6} color="#fff0f6" />
         <pointLight position={[-3, 1, 2]} intensity={18} color="#ff2e93" />
@@ -195,6 +191,7 @@ export default function Roses3D({ bloom, count, className = "" }: { bloom: Ref; 
         <Bouquet bloom={bloom} count={count} />
         <Sparkles count={70} scale={[7, 6, 4]} size={3} speed={0.3} color="#ffd6ea" />
       </Canvas>
+      )}
     </div>
   );
 }

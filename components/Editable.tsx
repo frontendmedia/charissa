@@ -313,17 +313,60 @@ export const toMedia = (items: { url: string; file: File }[]): Media[] =>
     caption: "",
   }));
 
+/** Lichtere versie van een foto opvragen (de server verkleint hem) */
+export function sized(url: string, w: number) {
+  if (url.startsWith("/api/blob-media") || url.startsWith("/api/media/")) return `${url}${url.includes("?") ? "&" : "?"}w=${w}`;
+  return url;
+}
+
+/* Video die alleen speelt als hij in beeld is (scheelt veel op telefoons) */
+function InViewVideo({ src, className, controls, autoPlay }: { src: string; className: string; controls: boolean; autoPlay: boolean }) {
+  const ref = useRef<HTMLVideoElement>(null);
+  useEffect(() => {
+    const v = ref.current;
+    if (!v || controls || !autoPlay) return;
+    const io = new IntersectionObserver(
+      ([e]) => {
+        if (e.isIntersecting) {
+          if (v.preload === "none") v.preload = "metadata";
+          v.play().catch(() => {});
+        } else v.pause();
+      },
+      { rootMargin: "100px" }
+    );
+    io.observe(v);
+    return () => io.disconnect();
+  }, [controls, autoPlay]);
+  return (
+    <video
+      ref={ref}
+      src={src}
+      className={`object-cover ${className}`}
+      muted={!controls}
+      loop
+      playsInline
+      autoPlay={controls ? false : undefined}
+      controls={controls}
+      preload={controls ? "auto" : "none"}
+      disablePictureInPicture
+    />
+  );
+}
+
 /* Een foto of video, met mooie placeholder als er nog niks is */
 export function MediaView({
   media,
   className = "",
   controls = false,
   autoPlay = true,
+  size = 900,
 }: {
   media?: Media;
   className?: string;
   controls?: boolean;
   autoPlay?: boolean;
+  /** gewenste breedte in pixels (foto's worden op de server verkleind) */
+  size?: number;
 }) {
   if (!media?.url) {
     return (
@@ -333,19 +376,17 @@ export function MediaView({
     );
   }
   if (media.kind === "video") {
-    return (
-      <video
-        src={media.url}
-        className={`object-cover ${className}`}
-        muted={!controls}
-        loop
-        playsInline
-        autoPlay={autoPlay}
-        controls={controls}
-        preload="metadata"
-      />
-    );
+    return <InViewVideo src={media.url} className={className} controls={controls} autoPlay={autoPlay} />;
   }
-  // eslint-disable-next-line @next/next/no-img-element
-  return <img src={media.url} alt={media.caption || ""} loading="lazy" draggable={false} className={`object-cover ${className}`} />;
+  return (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      src={sized(media.url, size)}
+      alt={media.caption || ""}
+      loading="lazy"
+      decoding="async"
+      draggable={false}
+      className={`object-cover ${className}`}
+    />
+  );
 }

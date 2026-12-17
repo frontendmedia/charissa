@@ -57,6 +57,10 @@ export interface Track {
   spotifyUrl?: string;
   /** Starten vanaf (seconden) */
   start?: number;
+  /** Tempo, ingetikt in bewerkmodus (voor de lichtshow) */
+  bpm?: number;
+  /** Moment van een tel in het nummer (ms), voor de fase van de lichtshow */
+  offset?: number;
 }
 
 export interface Content {

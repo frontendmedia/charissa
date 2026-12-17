@@ -6,7 +6,7 @@ import { T, ListControls, UploadButton } from "./Editable";
 import { useEdit } from "./EditContext";
 import { useMusic } from "./Music";
 import { SectionTitle } from "./Effects";
-import { audio, sfx } from "@/lib/sfx";
+import { audio, sfx, fx } from "@/lib/sfx";
 import { formatDate, uid, spotifyUri, parseTime, fmtTime } from "@/lib/utils";
 import type { Track } from "@/lib/types";
 
@@ -43,8 +43,18 @@ function loadSpotifyApi() {
 
 type Playing = { id: string; kind: "mp3" | "spotify" } | null;
 
-/** Speelt mp3's (met echte bas-analyse) en Spotify-nummers (met nagebootste lichtshow) */
-function useRaveEngine(list: Track[], spotifyHost: React.RefObject<HTMLDivElement | null>) {
+const GENRE_BPM: [RegExp, number][] = [
+  [/hardcore|uptempo|gabber|frenchcore/i, 170],
+  [/hardstyle/i, 150],
+  [/techno|rave|trance/i, 132],
+  [/house|dance|edm/i, 124],
+  [/k-?pop|bts|pop/i, 118],
+  [/bruno|r&b|rnb|funk|soul/i, 108],
+];
+const guessBpm = (t: Track) => t.bpm || GENRE_BPM.find(([r]) => r.test(t.genre || ""))?.[1] || 124;
+
+/** Speelt mp3's en Spotify-nummers; de lichtshow loopt op de maat van het nummer */
+function useRaveEngine(list: Track[], allTracks: Track[], spotifyHost: React.RefObject<HTMLDivElement | null>, near: boolean) {
   const [playing, setPlaying] = useState<Playing>(null);
   const [beat, setBeat] = useState(0);
   const [spotifyPaused, setSpotifyPaused] = useState(true);
@@ -54,12 +64,68 @@ function useRaveEngine(list: Track[], spotifyHost: React.RefObject<HTMLDivElemen
   const elSource = useRef<MediaElementAudioSourceNode | null>(null);
   const bars = useRef<(HTMLDivElement | null)[]>([]);
   const ctrl = useRef<SpotifyController | null>(null);
-  const spState = useRef({ seekTo: 0, seeked: true, endedFor: "" });
+  const ctrlReady = useRef<Promise<SpotifyController> | null>(null);
+  const sp = useRef({ pos: 0, at: 0, paused: true, duration: 0, start: 0, seekChecked: true, endedFor: "" });
   const listRef = useRef(list);
   listRef.current = list;
+  const allRef = useRef(allTracks);
+  allRef.current = allTracks;
   const playingRef = useRef<Playing>(null);
   playingRef.current = playing;
   const nextRef = useRef<() => void>(() => {});
+
+  const firstSpotify = allTracks.find((t) => spotifyUri(t.spotifyUrl));
+
+  /** Spotify-speler alvast (onzichtbaar) klaarzetten, zodat afspelen meteen goed start */
+  const ensureController = useCallback((): Promise<SpotifyController> | null => {
+    if (ctrlReady.current) return ctrlReady.current;
+    const uri = spotifyUri(allRef.current.find((t) => spotifyUri(t.spotifyUrl))?.spotifyUrl);
+    const host = spotifyHost.current;
+    if (!uri || !host) return null;
+    ctrlReady.current = loadSpotifyApi().then(
+      (api) =>
+        new Promise<SpotifyController>((resolve) => {
+          const target = document.createElement("div");
+          host.innerHTML = "";
+          host.appendChild(target);
+          api.createController(target, { uri, width: 300, height: 80 }, (c) => {
+            ctrl.current = c;
+            let done = false;
+            c.addListener("ready", () => {
+              if (!done) {
+                done = true;
+                resolve(c);
+              }
+            });
+            setTimeout(() => !done && ((done = true), resolve(c)), 4000);
+            c.addListener("playback_update", (e) => {
+              const { isPaused, position, duration } = e.data;
+              const st = sp.current;
+              st.pos = position;
+              st.at = performance.now();
+              st.paused = isPaused;
+              st.duration = duration;
+              setSpotifyPaused(isPaused);
+              // alleen als Spotify het startpunt negeerde: één keer bijsturen
+              if (!isPaused && !st.seekChecked) {
+                st.seekChecked = true;
+                if (st.start && Math.abs(position - st.start * 1000) > 4000) c.seek(st.start);
+              }
+              const cur = playingRef.current;
+              if (cur?.kind === "spotify" && duration > 0 && position >= duration - 700 && st.endedFor !== cur.id) {
+                st.endedFor = cur.id;
+                setTimeout(() => nextRef.current(), 300);
+              }
+            });
+          });
+        })
+    );
+    return ctrlReady.current;
+  }, [spotifyHost]);
+
+  useEffect(() => {
+    if (near && firstSpotify) ensureController();
+  }, [near, firstSpotify, ensureController]);
 
   const stop = useCallback(() => {
     el.current?.pause();
@@ -81,6 +147,7 @@ function useRaveEngine(list: Track[], spotifyHost: React.RefObject<HTMLDivElemen
       el.current = new Audio();
       el.current.crossOrigin = "anonymous";
       el.current.preload = "auto";
+      el.current.setAttribute("playsinline", "");
       el.current.addEventListener("ended", () => nextRef.current());
     }
     const a = el.current;
@@ -88,14 +155,11 @@ function useRaveEngine(list: Track[], spotifyHost: React.RefObject<HTMLDivElemen
       elSource.current = c.createMediaElementSource(a);
       elSource.current.connect(analyser.current);
     }
-    a.src = t.url;
+    a.pause();
+    // startpunt direct in de URL: de browser begint dan meteen op die plek (geen hapering)
     const start = t.start || 0;
-    const go = () => {
-      if (start) a.currentTime = start;
-      a.play().catch(() => {});
-    };
-    if (start) a.addEventListener("loadedmetadata", go, { once: true });
-    else go();
+    a.src = start ? `${t.url}#t=${start}` : t.url;
+    a.play().catch(() => {});
     setPlaying({ id: t.id, kind: "mp3" });
   }, []);
 
@@ -105,39 +169,14 @@ function useRaveEngine(list: Track[], spotifyHost: React.RefObject<HTMLDivElemen
       if (!uri) return;
       el.current?.pause();
       setPlaying({ id: t.id, kind: "spotify" });
-      spState.current = { seekTo: t.start || 0, seeked: !t.start, endedFor: "" };
-      if (ctrl.current) {
-        ctrl.current.loadUri(uri, false, t.start || 0);
-        setTimeout(() => ctrl.current?.play(), 350);
-        return;
-      }
-      const api = await loadSpotifyApi();
-      const host = spotifyHost.current;
-      if (!host) return;
-      const target = document.createElement("div");
-      host.innerHTML = "";
-      host.appendChild(target);
-      api.createController(target, { uri, width: "100%", height: 152 }, (c) => {
-        ctrl.current = c;
-        c.addListener("ready", () => c.play());
-        c.addListener("playback_update", (e) => {
-          const { isPaused, position, duration } = e.data;
-          setSpotifyPaused(isPaused);
-          const st = spState.current;
-          // naar het gekozen startpunt springen zodra hij speelt
-          if (!isPaused && !st.seeked && st.seekTo) {
-            st.seeked = true;
-            if (position < st.seekTo * 1000 - 1500) c.seek(st.seekTo);
-          }
-          const cur = playingRef.current;
-          if (cur?.kind === "spotify" && duration > 0 && position >= duration - 700 && st.endedFor !== cur.id) {
-            st.endedFor = cur.id;
-            setTimeout(() => nextRef.current(), 400);
-          }
-        });
-      });
+      const start = t.start || 0;
+      sp.current = { ...sp.current, pos: start * 1000, at: performance.now(), start, seekChecked: false, endedFor: "" };
+      const c = await ensureController();
+      if (!c || playingRef.current?.id !== t.id) return;
+      c.loadUri(uri, false, start);
+      c.play();
     },
-    [spotifyHost]
+    [ensureController]
   );
 
   const play = useCallback((t: Track) => (t.url ? playMp3(t) : playSpotify(t)), [playMp3, playSpotify]);
@@ -152,67 +191,129 @@ function useRaveEngine(list: Track[], spotifyHost: React.RefObject<HTMLDivElemen
     else stop();
   };
 
-  // analyse-loop: equalizer, niveau en beat-detectie
+  /** Huidige positie in het nummer (ms) */
+  const songPos = useCallback(() => {
+    const cur = playingRef.current;
+    if (!cur) return 0;
+    if (cur.kind === "mp3") return (el.current?.currentTime || 0) * 1000;
+    const st = sp.current;
+    return st.pos + (st.paused ? 0 : performance.now() - st.at);
+  }, []);
+
+  // lichtshow-loop: tellen op de maat, equalizer en niveau
   useEffect(() => {
-    const simulated = playing?.kind === "spotify";
-    if (!playing || (simulated && spotifyPaused)) {
+    const isSpotify = playing?.kind === "spotify";
+    if (!playing || (isSpotify && spotifyPaused)) {
       level.current = 0;
       bars.current.forEach((b) => b && (b.style.height = "8%"));
       return;
     }
+    const track = allRef.current.find((t) => t.id === playing.id);
+    if (!track) return;
+    const useClock = isSpotify || !!track.bpm;
+    const beatLen = 60000 / guessBpm(track);
+    const offset = track.offset || 0;
+    const an = analyser.current;
+    const data = an ? new Uint8Array(an.frequencyBinCount) : null;
     let raf = 0;
-    if (simulated) {
-      let lastBeat = 0;
-      const t0 = performance.now();
-      const loop = (now: number) => {
-        const beatLen = 60000 / 126;
-        const ph = ((now - t0) % beatLen) / beatLen;
-        level.current = Math.pow(1 - ph, 3) * 0.8 + 0.1;
-        if (now - lastBeat > beatLen) {
+    let lastIdx = -1;
+    let avg = 0;
+    let lastBeat = 0;
+    const loop = (now: number) => {
+      if (useClock) {
+        const x = (songPos() - offset) / beatLen;
+        const idx = Math.floor(x);
+        const ph = x - idx;
+        const env = Math.pow(1 - ph, 2.5);
+        if (idx !== lastIdx) {
+          lastIdx = idx;
+          setBeat((b) => b + 1);
+        }
+        let bass = 0;
+        if (!isSpotify && an && data) {
+          an.getByteFrequencyData(data);
+          for (let i = 1; i < 7; i++) bass += data[i];
+          bass /= 6 * 255;
+        }
+        level.current = isSpotify ? env * 0.85 + 0.1 : Math.max(env * 0.8, bass);
+        bars.current.forEach((b, i) => {
+          if (!b) return;
+          let v: number;
+          if (!isSpotify && data) {
+            const di = Math.floor(Math.pow(i / BARS, 1.6) * (data.length * 0.75));
+            v = data[di] / 255;
+          } else {
+            const fall = 1 - (i / BARS) * 0.55;
+            const wob = 0.55 + 0.45 * Math.abs(Math.sin(i * 1.7 + idx * 0.9));
+            const sub = (i % 3 === 0 ? Math.pow(1 - ((x * 2) % 1), 2) : Math.pow(1 - ((x * 4 + i * 0.13) % 1), 3)) * 0.35;
+            v = Math.min(1, env * fall * wob + sub);
+          }
+          b.style.height = `${8 + v * 90}%`;
+        });
+      } else if (an && data) {
+        an.getByteFrequencyData(data);
+        let low = 0;
+        for (let i = 1; i < 7; i++) low += data[i];
+        low /= 6 * 255;
+        level.current = level.current * 0.6 + low * 0.4;
+        avg = avg * 0.95 + low * 0.05;
+        if (low > avg * 1.25 && low > 0.35 && now - lastBeat > 230) {
           lastBeat = now;
           setBeat((b) => b + 1);
         }
         bars.current.forEach((b, i) => {
           if (!b) return;
-          const v = Math.abs(Math.sin(now / (180 + i * 23) + i)) * (1 - (i / BARS) * 0.6) * (0.4 + level.current);
-          b.style.height = `${8 + Math.min(1, v) * 85}%`;
+          const di = Math.floor(Math.pow(i / BARS, 1.6) * (data.length * 0.75));
+          b.style.height = `${8 + (data[di] / 255) * 92}%`;
         });
-        raf = requestAnimationFrame(loop);
-      };
-      raf = requestAnimationFrame(loop);
-      return () => cancelAnimationFrame(raf);
-    }
-    const an = analyser.current;
-    if (!an) return;
-    const data = new Uint8Array(an.frequencyBinCount);
-    let avg = 0;
-    let lastBeat = 0;
-    const loop = (now: number) => {
-      an.getByteFrequencyData(data);
-      let low = 0;
-      for (let i = 1; i < 7; i++) low += data[i];
-      low /= 6 * 255;
-      level.current = level.current * 0.6 + low * 0.4;
-      avg = avg * 0.95 + low * 0.05;
-      if (low > avg * 1.25 && low > 0.35 && now - lastBeat > 230) {
-        lastBeat = now;
-        setBeat((b) => b + 1);
       }
-      bars.current.forEach((b, i) => {
-        if (!b) return;
-        const idx = Math.floor(Math.pow(i / BARS, 1.6) * (data.length * 0.75));
-        b.style.height = `${8 + (data[idx] / 255) * 92}%`;
-      });
       raf = requestAnimationFrame(loop);
     };
     raf = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(raf);
-  }, [playing, spotifyPaused]);
+  }, [playing, spotifyPaused, songPos]);
 
   useEffect(() => () => stop(), [stop]);
 
   const active = !!playing && (playing.kind === "mp3" || !spotifyPaused);
-  return { playing, active, beat, level, bars, play, stop };
+  return { playing, active, beat, level, bars, play, stop, songPos };
+}
+
+/** Tik mee op de maat (in bewerkmodus) om het tempo en de tel vast te leggen */
+function TapTempo({ index, track, songPos }: { index: number; track: Track; songPos: () => number }) {
+  const { update } = useEdit();
+  const taps = useRef<{ t: number; pos: number }[]>([]);
+  const [n, setN] = useState(0);
+  const tap = () => {
+    const now = performance.now();
+    const pos = songPos();
+    if (taps.current.length && now - taps.current[taps.current.length - 1].t > 2000) taps.current = [];
+    taps.current.push({ t: now, pos });
+    taps.current = taps.current.slice(-12);
+    setN(taps.current.length);
+    fx.woodblock();
+    if (taps.current.length >= 4) {
+      const iv = taps.current.slice(1).map((x, i) => x.t - taps.current[i].t).sort((a, b) => a - b);
+      const med = iv[Math.floor(iv.length / 2)];
+      const bpm = Math.round((60000 / med) * 2) / 2;
+      const beatLen = 60000 / bpm;
+      const last = taps.current[taps.current.length - 1].pos;
+      update(`rave.tracks.${index}.bpm`, bpm);
+      update(`rave.tracks.${index}.offset`, Math.round(((last % beatLen) + beatLen) % beatLen));
+    }
+  };
+  return (
+    <button
+      onClick={(e) => {
+        e.stopPropagation();
+        tap();
+      }}
+      className="rounded-full bg-lilac/20 px-3 py-1 text-[11px] font-semibold text-lilac hover:bg-lilac hover:text-night"
+      title="Tik mee op de beat terwijl het nummer speelt"
+    >
+      🥁 {n > 0 && n < 4 ? `nog ${4 - n}× tikken` : track.bpm ? `${track.bpm} bpm · opnieuw tikken` : "tik mee op de beat"}
+    </button>
+  );
 }
 
 function Vinyl({ spinning }: { spinning: boolean }) {
@@ -259,15 +360,15 @@ export default function Rave() {
   const shown = tracks.map((t, i) => ({ t, i })).filter(({ t }) => genre === "Alles" || (t.genre || "").trim() === genre);
   const list = shown.map(({ t }) => t).filter((t) => t.url || spotifyUri(t.spotifyUrl));
   const spotifyHost = useRef<HTMLDivElement>(null);
-  const { playing, active, beat, level, bars, play, stop } = useRaveEngine(list, spotifyHost);
+  const [near, setNear] = useState(false);
+  const { playing, active, beat, level, bars, play, stop, songPos } = useRaveEngine(list, tracks, spotifyHost, near);
   const [flash, setFlash] = useState(true);
   const [spotifyInput, setSpotifyInput] = useState("");
   const [spotifyStart, setSpotifyStart] = useState("");
   const sec = useRef<HTMLElement>(null);
   const raves = content.timeline.items.filter((i) => i.tag === "Rave");
   const on = active;
-  const showSpotify = playing?.kind === "spotify";
-
+  
   useEffect(() => {
     music.setDucked(!!playing);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -276,8 +377,13 @@ export default function Rave() {
   useEffect(() => {
     if (!sec.current) return;
     const io = new IntersectionObserver(([e]) => !e.isIntersecting && stop(), { threshold: 0.05 });
+    const io2 = new IntersectionObserver(([e]) => e.isIntersecting && setNear(true), { rootMargin: "1200px 0px" });
     io.observe(sec.current);
-    return () => io.disconnect();
+    io2.observe(sec.current);
+    return () => {
+      io.disconnect();
+      io2.disconnect();
+    };
   }, [stop]);
 
   const drop = () => {
@@ -320,8 +426,8 @@ export default function Rave() {
               background: `linear-gradient(to bottom, ${i % 2 ? "#ff2e93" : "#b69cff"}, transparent 80%)`,
               boxShadow: `0 0 18px ${i % 2 ? "#ff2e93" : "#b69cff"}`,
             }}
-            animate={{ rotate: on ? [-50 + i * 20, 50 - i * 12, -50 + i * 20] : -40 + i * 16 }}
-            transition={{ repeat: on ? Infinity : 0, duration: on ? 3.5 + i * 0.3 : 1, ease: "easeInOut" }}
+            animate={{ rotate: on ? -45 + (((beat + i * 2) % 6) / 5) * 90 : -40 + i * 16 }}
+            transition={on ? { type: "spring", stiffness: 260, damping: 18 } : { duration: 1 }}
           />
         ))}
       </div>
@@ -354,8 +460,10 @@ export default function Rave() {
             {list.length > 0 && (
               <motion.button
                 whileTap={{ scale: 0.9 }}
-                animate={on ? { scale: [1, 1.06, 1] } : { scale: 1 }}
-                transition={on ? { duration: 0.45, repeat: Infinity } : {}}
+                key={on ? `b${beat}` : "idle"}
+                initial={on ? { scale: 1.12 } : false}
+                animate={{ scale: 1 }}
+                transition={{ duration: 0.25 }}
                 onClick={drop}
                 className={`absolute bottom-2 left-1/2 grid h-24 w-24 -translate-x-1/2 place-items-center rounded-full font-display text-base font-black uppercase ${
                   playing ? "bg-acid text-night shadow-[0_0_60px_#d9ff3d]" : "bg-gradient-to-br from-pink to-hot text-white shadow-[0_0_50px_rgba(255,46,147,.6)]"
@@ -390,10 +498,8 @@ export default function Rave() {
               ))}
             </div>
 
-            {/* Spotify-speler (verschijnt als er een Spotify-nummer speelt) */}
-            <div className={`overflow-hidden rounded-xl transition-all duration-500 ${showSpotify ? "mb-3 max-h-[160px] opacity-100" : "max-h-0 opacity-0"}`}>
-              <div ref={spotifyHost} />
-            </div>
+            {/* Spotify-speler: onzichtbaar, je hoort alleen het nummer */}
+            <div ref={spotifyHost} aria-hidden className="pointer-events-none fixed bottom-0 right-0 -z-10 h-[80px] w-[300px] overflow-hidden opacity-[0.01]" />
 
             {genres.length > 1 && (
               <div className="no-scrollbar -mx-1 mb-3 flex gap-1.5 overflow-x-auto px-1">
@@ -465,6 +571,12 @@ export default function Rave() {
                         <ListControls path="rave.tracks" index={i} />
                       </div>
                     )}
+                    {editing && isOn && (
+                      <div className="mt-2 pl-[68px]">
+                        <TapTempo index={i} track={t} songPos={songPos} />
+                      </div>
+                    )}
+                    {editing && !isOn && t.bpm ? <div className="mt-1 pl-[68px] text-[10px] text-soft/50">tempo: {t.bpm} bpm ✓</div> : null}
                   </div>
                 );
               })}
@@ -505,7 +617,8 @@ export default function Rave() {
                 <p className="text-[11px] leading-relaxed text-soft/50">
                   Spotify: in de app ⋯ → Delen → Link naar nummer kopiëren. Met &quot;start&quot; kies je vanaf welk moment het nummer begint (bijv. 1:05 voor de drop).
                   Spotify speelt het hele nummer alleen als ze in die browser is ingelogd bij Spotify; anders krijgt ze een fragment van 30 seconden.
-                  Geef nummers een genre voor de filterknoppen. Bij mp3&apos;s reageert de lichtshow echt op de bas.
+                  Geef nummers een genre voor de filterknoppen.
+                  Lichtshow op de maat: druk bij een nummer op ▶ test en tik daarna minstens 4× mee op de beat met 🥁. Dan lopen de lichten en golven precies in de maat.
                 </p>
               </div>
             )}

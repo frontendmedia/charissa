@@ -80,3 +80,10 @@ img { pointer-events: auto; }
 [contenteditable="true"], input, textarea, select {
   -webkit-user-select: text; user-select: text; -webkit-touch-callout: default;
 }
+
+/* Telefoons: zware effecten uit voor een vloeiende site */
+@media (pointer: coarse) {
+  .grain::after { display: none; }
+  [class*="backdrop-blur"] { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+  .chrome-text { animation: none; }
+}

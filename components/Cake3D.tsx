@@ -1,4 +1,5 @@
 "use client";
+import { useNear, MAX_DPR } from "@/lib/useNear";
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { Canvas, useFrame } from "@react-three/fiber";
@@ -216,20 +217,15 @@ function Cake({ age, out, wind }: { age: number; out: number; wind: { current: n
 export default function Cake3D({ age, out, wind, className = "" }: { age: number; out: number; wind: { current: number }; className?: string }) {
   const blown = out >= Math.max(1, Math.min(age, 30));
   const wrap = useRef<HTMLDivElement>(null);
-  const [visible, setVisible] = useState(true);
   const [touch, setTouch] = useState(false);
   useEffect(() => setTouch(window.matchMedia("(pointer: coarse)").matches), []);
-  useEffect(() => {
-    if (!wrap.current) return;
-    const io = new IntersectionObserver(([e]) => setVisible(e.isIntersecting), { rootMargin: "100px" });
-    io.observe(wrap.current);
-    return () => io.disconnect();
-  }, []);
+  const { near, visible } = useNear(wrap);
   return (
     <div ref={wrap} className={className}>
+      {near && (
       <Canvas
         frameloop={visible ? "always" : "never"}
-        dpr={[1, 1.75]}
+        dpr={[1, MAX_DPR()]}
         camera={{ position: [0, 3.6, 7.2], fov: 38 }}
         gl={{ antialias: true, alpha: true, toneMapping: THREE.ACESFilmicToneMapping }}
         onCreated={({ camera }) => camera.lookAt(0, 0.9, 0)}
@@ -255,6 +251,7 @@ export default function Cake3D({ age, out, wind, className = "" }: { age: number
           maxPolarAngle={Math.PI / 2.2}
         />
       </Canvas>
+      )}
     </div>
   );
 }

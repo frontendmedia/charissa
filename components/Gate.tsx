@@ -92,8 +92,8 @@ export default function Gate({ onOpen }: { onOpen: () => void }) {
       exit={{ opacity: 0, scale: 1.1, filter: "blur(14px)" }}
       transition={{ duration: 0.9 }}
     >
-      <div className="pointer-events-none absolute -left-40 top-1/4 h-[500px] w-[500px] rounded-full bg-pink/25 blur-[120px]" />
-      <div className="pointer-events-none absolute -right-40 bottom-0 h-[500px] w-[500px] rounded-full bg-lilac/20 blur-[120px]" />
+      <div className="pointer-events-none absolute -left-60 top-0 h-[800px] w-[800px] bg-[radial-gradient(circle,rgba(255,46,147,.28),transparent_62%)]" />
+      <div className="pointer-events-none absolute -right-60 -bottom-40 h-[800px] w-[800px] bg-[radial-gradient(circle,rgba(182,156,255,.22),transparent_62%)]" />
 
       <div className="relative grid w-full max-w-6xl items-center gap-6 px-6 md:grid-cols-2 md:gap-10">
         <motion.div

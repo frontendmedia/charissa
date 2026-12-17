@@ -1,6 +1,7 @@
 import { promises as fs } from "fs";
 import path from "path";
 import { UPLOAD_DIR } from "@/lib/storage";
+import { resizeImage, CACHE } from "@/lib/resize";
 
 export const runtime = "nodejs";
 
@@ -18,6 +19,11 @@ export async function GET(req: Request, { params }: { params: Promise<{ path: st
   try {
     const stat = await fs.stat(file);
     const type = TYPES[path.extname(name).toLowerCase()] || "application/octet-stream";
+    const w = parseInt(new URL(req.url).searchParams.get("w") || "0", 10);
+    if (w && type.startsWith("image/") && !type.includes("gif")) {
+      const small = await resizeImage(await fs.readFile(file), w);
+      if (small) return new Response(new Uint8Array(small), { headers: { "Content-Type": "image/webp", "Cache-Control": CACHE } });
+    }
     const range = req.headers.get("range");
     if (range) {
       // Nodig zodat video's en audio kunnen spoelen

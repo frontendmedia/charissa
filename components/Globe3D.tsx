@@ -1,4 +1,5 @@
 "use client";
+import { useNear, MAX_DPR } from "@/lib/useNear";
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
@@ -161,21 +162,17 @@ function Globe({ progress }: { progress: { current: number } }) {
 
 export default function Globe3D({ progress, className = "" }: { progress: { current: number }; className?: string }) {
   const wrap = useRef<HTMLDivElement>(null);
-  const [visible, setVisible] = useState(true);
-  useEffect(() => {
-    if (!wrap.current) return;
-    const io = new IntersectionObserver(([e]) => setVisible(e.isIntersecting), { rootMargin: "100px" });
-    io.observe(wrap.current);
-    return () => io.disconnect();
-  }, []);
+  const { near, visible } = useNear(wrap);
   return (
     <div ref={wrap} className={className}>
-      <Canvas frameloop={visible ? "always" : "never"} dpr={[1, 1.75]} camera={{ position: [0, 0, 6.4], fov: 42 }} gl={{ alpha: true, antialias: true }}>
+      {near && (
+      <Canvas frameloop={visible ? "always" : "never"} dpr={[1, MAX_DPR()]} camera={{ position: [0, 0, 6.4], fov: 42 }} gl={{ alpha: true, antialias: true }}>
         <ambientLight intensity={0.6} />
         <pointLight position={[5, 3, 5]} intensity={40} color="#ffd6ea" />
         <Globe progress={progress} />
         <Sparkles count={120} scale={[12, 8, 6]} size={2} speed={0.2} color="#ffffff" />
       </Canvas>
+      )}
     </div>
   );
 }

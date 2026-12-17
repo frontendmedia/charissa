@@ -1,4 +1,5 @@
 "use client";
+import { useNear, MAX_DPR } from "@/lib/useNear";
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { Canvas, useFrame, useThree, type ThreeEvent } from "@react-three/fiber";
@@ -116,8 +117,6 @@ function SmallHearts({ geometry, count = 18 }: { geometry: THREE.BufferGeometry;
               roughness={0.18}
               metalness={h.color === "#ffffff" ? 0.9 : 0.1}
               clearcoat={1}
-              transmission={i % 4 === 0 ? 0.6 : 0}
-              thickness={1}
             />
           </mesh>
         </Float>
@@ -163,18 +162,13 @@ function Scene({ small = 18, big = true }: { small?: number; big?: boolean }) {
 
 export default function Hearts3D({ small, big, className = "" }: { small?: number; big?: boolean; className?: string }) {
   const wrap = useRef<HTMLDivElement>(null);
-  const [visible, setVisible] = useState(true);
-  useEffect(() => {
-    if (!wrap.current) return;
-    const io = new IntersectionObserver(([e]) => setVisible(e.isIntersecting), { rootMargin: "100px" });
-    io.observe(wrap.current);
-    return () => io.disconnect();
-  }, []);
+  const { near, visible } = useNear(wrap);
   return (
     <div ref={wrap} className={className}>
+      {near && (
       <Canvas
         frameloop={visible ? "always" : "never"}
-        dpr={[1, 1.75]}
+        dpr={[1, MAX_DPR()]}
         camera={{ position: [0, 0, 6.5], fov: 45 }}
         gl={{ antialias: true, alpha: true, toneMapping: THREE.ACESFilmicToneMapping }}
         eventSource={typeof document !== "undefined" ? (document.body as HTMLElement) : undefined}
@@ -182,6 +176,7 @@ export default function Hearts3D({ small, big, className = "" }: { small?: numbe
       >
         <Scene small={small} big={big} />
       </Canvas>
+      )}
     </div>
   );
 }

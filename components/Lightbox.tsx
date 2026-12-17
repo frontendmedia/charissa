@@ -68,7 +68,7 @@ export function LightboxProvider({ children }: { children: React.ReactNode }) {
                 onClick={(e) => e.stopPropagation()}
                 className="max-h-[80vh] max-w-[92vw]"
               >
-                <MediaView media={cur} controls className="max-h-[80vh] max-w-[92vw] rounded-2xl object-contain" />
+                <MediaView media={cur} controls size={1800} className="max-h-[80vh] max-w-[92vw] rounded-2xl object-contain" />
               </motion.div>
             </AnimatePresence>
             {cur.caption && <p className="mt-4 max-w-lg text-center font-hand text-3xl text-soft">{cur.caption}</p>}

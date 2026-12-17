@@ -54,7 +54,7 @@ function StatementScroll() {
       <div className="sticky top-0 flex h-[100svh] items-center justify-center overflow-hidden px-6">
         <motion.div
           style={{ rotate, scale }}
-          className="absolute h-[70vmin] w-[70vmin] rounded-full bg-[conic-gradient(from_0deg,rgba(255,46,147,.35),rgba(182,156,255,.25),transparent,rgba(255,46,147,.35))] blur-3xl"
+          className="absolute h-[110vmin] w-[110vmin] rounded-full bg-[radial-gradient(circle_at_40%_40%,rgba(255,46,147,.32),transparent_45%),radial-gradient(circle_at_65%_60%,rgba(182,156,255,.25),transparent_45%)]"
         />
         <p className="relative flex max-w-4xl flex-wrap justify-center gap-x-[0.28em] gap-y-1 text-center font-serif text-[9vw] leading-[1.1] md:text-6xl">
           {words.map((w, i) => {

@@ -1,4 +1,5 @@
 "use client";
+import { useNear, MAX_DPR } from "@/lib/useNear";
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
@@ -35,7 +36,7 @@ function Ball({ level }: { level: LevelRef }) {
     if (root.current) {
       const desk = vw > 7;
       root.current.position.x = desk ? -vw * 0.2 : 0;
-      root.current.position.y = desk ? -0.2 : 0.9;
+      root.current.position.y = desk ? -0.2 : -0.35;
       root.current.scale.setScalar(desk ? 1 : Math.min(1, vw / 4.2));
     }
     if (g.current) {
@@ -79,16 +80,11 @@ function Ball({ level }: { level: LevelRef }) {
 
 export default function DiscoBall({ level, className = "" }: { level: LevelRef; className?: string }) {
   const wrap = useRef<HTMLDivElement>(null);
-  const [visible, setVisible] = useState(true);
-  useEffect(() => {
-    if (!wrap.current) return;
-    const io = new IntersectionObserver(([e]) => setVisible(e.isIntersecting), { rootMargin: "100px" });
-    io.observe(wrap.current);
-    return () => io.disconnect();
-  }, []);
+  const { near, visible } = useNear(wrap);
   return (
     <div ref={wrap} className={className}>
-      <Canvas frameloop={visible ? "always" : "never"} dpr={[1, 1.75]} camera={{ position: [0, 0.3, 7], fov: 48 }} gl={{ alpha: true, antialias: true }}>
+      {near && (
+      <Canvas frameloop={visible ? "always" : "never"} dpr={[1, MAX_DPR()]} camera={{ position: [0, 0.3, 7], fov: 48 }} gl={{ alpha: true, antialias: true }}>
         <ambientLight intensity={0.2} />
         <pointLight position={[3, 2, 4]} intensity={30} color="#ff2e93" />
         <pointLight position={[-3, -1, 3]} intensity={25} color="#b69cff" />
@@ -117,6 +113,7 @@ export default function DiscoBall({ level, className = "" }: { level: LevelRef; 
         <Ball level={level} />
         <Sparkles count={90} scale={[9, 6, 5]} size={3} speed={0.6} color="#ffffff" />
       </Canvas>
+      )}
     </div>
   );
 }

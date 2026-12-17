@@ -23,7 +23,7 @@ export default function Countdown({ revealAt, name }: { revealAt: string; name: 
   ];
   return (
     <main className="relative flex min-h-[100svh] flex-col items-center justify-center overflow-hidden px-6 text-center">
-      <div className="absolute h-[600px] w-[600px] rounded-full bg-pink/25 blur-[140px]" />
+      <div className="absolute h-[900px] w-[900px] bg-[radial-gradient(circle,rgba(255,46,147,.3),transparent_62%)]" />
       <motion.div animate={{ scale: [1, 1.15, 1] }} transition={{ repeat: Infinity, duration: 1.2 }} className="relative text-6xl">
         💗
       </motion.div>

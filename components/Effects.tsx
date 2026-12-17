@@ -121,31 +121,18 @@ export function PetalRain({ count = 22, className = "" }: { count?: number; clas
  *  zodat alle secties in elkaar overlopen. */
 export function Aurora() {
   const { scrollYProgress } = useScroll();
+  const rg = (c: string) => `radial-gradient(circle at center, ${c} 0%, transparent 62%)`;
   const c1 = useTransform(scrollYProgress, [0, 0.2, 0.4, 0.6, 0.8, 1], ["#ff2e93", "#b69cff", "#ff2e93", "#7a2bff", "#ff4f98", "#ff2e93"]);
   const c2 = useTransform(scrollYProgress, [0, 0.25, 0.5, 0.75, 1], ["#7a2bff", "#ff4f98", "#d10f62", "#ff2e93", "#b69cff"]);
-  const c3 = useTransform(scrollYProgress, [0, 0.3, 0.6, 1], ["#ffb3d9", "#ff2e93", "#b69cff", "#ffb3d9"]);
-  const y1 = useTransform(scrollYProgress, [0, 1], ["-10%", "40%"]);
-  const y2 = useTransform(scrollYProgress, [0, 1], ["50%", "-5%"]);
+  const b1 = useTransform(c1, rg);
+  const b2 = useTransform(c2, rg);
+  const y1 = useTransform(scrollYProgress, [0, 1], ["-15%", "35%"]);
+  const y2 = useTransform(scrollYProgress, [0, 1], ["45%", "-10%"]);
+  // Zachte gloed met radial-gradients (geen blur-filters: veel sneller op telefoons)
   return (
     <div aria-hidden className="pointer-events-none fixed inset-0 -z-10 overflow-hidden">
-      <motion.div
-        style={{ backgroundColor: c1, top: y1 }}
-        animate={{ x: ["-10%", "15%", "-10%"], scale: [1, 1.2, 1] }}
-        transition={{ repeat: Infinity, duration: 22, ease: "easeInOut" }}
-        className="absolute -left-[20%] h-[70vmax] w-[70vmax] rounded-full opacity-[0.16] blur-[120px]"
-      />
-      <motion.div
-        style={{ backgroundColor: c2, top: y2 }}
-        animate={{ x: ["10%", "-15%", "10%"], scale: [1.1, 0.9, 1.1] }}
-        transition={{ repeat: Infinity, duration: 28, ease: "easeInOut" }}
-        className="absolute -right-[25%] h-[65vmax] w-[65vmax] rounded-full opacity-[0.14] blur-[120px]"
-      />
-      <motion.div
-        style={{ backgroundColor: c3 }}
-        animate={{ y: ["60%", "20%", "60%"], x: ["20%", "40%", "20%"] }}
-        transition={{ repeat: Infinity, duration: 34, ease: "easeInOut" }}
-        className="absolute h-[45vmax] w-[45vmax] rounded-full opacity-[0.08] blur-[110px]"
-      />
+      <motion.div style={{ background: b1, top: y1 }} className="absolute -left-[30%] h-[90vmax] w-[90vmax] opacity-[0.22]" />
+      <motion.div style={{ background: b2, top: y2 }} className="absolute -right-[35%] h-[85vmax] w-[85vmax] opacity-[0.18]" />
     </div>
   );
 }
