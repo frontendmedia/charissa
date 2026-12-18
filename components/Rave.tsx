@@ -127,16 +127,22 @@ function useRaveEngine(list: Track[], allTracks: Track[], spotifyHost: React.Ref
     if (near && firstSpotify) ensureController();
   }, [near, firstSpotify, ensureController]);
 
+  const safe = (fn: () => void) => {
+    try {
+      fn();
+    } catch {}
+  };
   const stop = useCallback(() => {
     el.current?.pause();
-    ctrl.current?.pause();
+    if (playingRef.current?.kind === "spotify") safe(() => ctrl.current?.pause());
     setPlaying(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const playMp3 = useCallback((t: Track) => {
     const c = audio();
     if (!c) return;
-    ctrl.current?.pause();
+    if (playingRef.current?.kind === "spotify") safe(() => ctrl.current?.pause());
     if (!analyser.current) {
       analyser.current = c.createAnalyser();
       analyser.current.fftSize = 256;
@@ -173,8 +179,10 @@ function useRaveEngine(list: Track[], allTracks: Track[], spotifyHost: React.Ref
       sp.current = { ...sp.current, pos: start * 1000, at: performance.now(), start, seekChecked: false, endedFor: "" };
       const c = await ensureController();
       if (!c || playingRef.current?.id !== t.id) return;
-      c.loadUri(uri, false, start);
-      c.play();
+      safe(() => {
+        c.loadUri(uri, false, start);
+        c.play();
+      });
     },
     [ensureController]
   );
@@ -444,7 +452,7 @@ export default function Rave() {
 
       {/* discobal over de volle breedte */}
       <div className="pointer-events-none absolute inset-x-0 -top-24 bottom-[-6rem]" style={{ maskImage: FADE, WebkitMaskImage: FADE }}>
-        <DiscoBall level={level} className="sticky top-0 h-[100svh] w-full" />
+        <DiscoBall level={level} className="h-[100svh] w-full md:sticky md:top-0" />
       </div>
 
       <div className="relative">
@@ -455,7 +463,7 @@ export default function Rave() {
           <T path="rave.text" />
         </p>
 
-        <div className="mx-auto mt-6 grid max-w-6xl items-center gap-6 md:grid-cols-[1.1fr_1fr]">
+        <div className="mx-auto mt-6 grid max-w-6xl grid-cols-1 items-center gap-6 md:grid-cols-[1.1fr_1fr]">
           <div className="relative h-[340px] md:h-[520px]">
             {list.length > 0 && (
               <motion.button
@@ -475,7 +483,7 @@ export default function Rave() {
           </div>
 
           {/* playlist */}
-          <div className="rounded-[28px] border border-white/10 bg-black/55 p-5 backdrop-blur-xl md:p-6">
+          <div className="min-w-0 rounded-[28px] border border-white/10 bg-black/55 p-4 backdrop-blur-xl sm:p-5 md:p-6">
             <div className="mb-4 flex items-center justify-between">
               <h3 className="font-display text-sm font-bold uppercase tracking-widest text-white">
                 <T path="rave.tracksTitle" />
@@ -542,8 +550,8 @@ export default function Rave() {
                       <Vinyl spinning={isOn && active} />
                       <div className="min-w-0 flex-1">
                         <T path={`rave.tracks.${i}.title`} as="div" className="block truncate font-semibold text-white" placeholder="Titel" />
-                        <div className="flex items-center gap-2 text-xs text-soft/70">
-                          <T path={`rave.tracks.${i}.artist`} className="truncate" placeholder="Artiest" />
+                        <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-soft/70">
+                          <T path={`rave.tracks.${i}.artist`} className="block max-w-full truncate" placeholder="Artiest" />
                           {(t.genre || editing) && (
                             <span className="shrink-0 rounded-full bg-white/10 px-2 py-0.5 text-[10px] uppercase tracking-wider text-soft">
                               <T path={`rave.tracks.${i}.genre`} placeholder="genre" />

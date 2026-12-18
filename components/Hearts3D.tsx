@@ -48,6 +48,7 @@ function BigHeart({ geometry }: { geometry: THREE.BufferGeometry }) {
     // hartslag
     const beat = 1 + Math.pow(Math.max(0, Math.sin(t * 2.4)), 12) * 0.06 + pulse.current * 0.35;
     m.scale.setScalar(beat * fit * (hover ? 1.06 : 1));
+    m.position.y = vw < 4.5 ? 0.75 : 0;
     // volgt de muis
     m.rotation.y = THREE.MathUtils.lerp(m.rotation.y, state.pointer.x * 0.7 + Math.sin(t * 0.4) * 0.3, 0.05);
     m.rotation.x = THREE.MathUtils.lerp(m.rotation.x, -state.pointer.y * 0.4, 0.05);

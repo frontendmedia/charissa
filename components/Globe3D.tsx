@@ -105,11 +105,12 @@ function Globe({ progress }: { progress: { current: number } }) {
     tube.setDrawRange(0, cnt);
     glowTube.setDrawRange(0, cnt);
     if (group.current) {
-      const spin = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), (0.5 - p) * 0.9 + Math.sin(state.clock.elapsedTime * 0.2) * 0.05);
+      const mob = vw < 4.5;
+      const spin = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), (0.5 - p) * (mob ? 0.35 : 0.9) + Math.sin(state.clock.elapsedTime * 0.2) * 0.03);
       group.current.quaternion.copy(spin.multiply(baseQ));
       const mobile = vw < 4.5;
       group.current.scale.setScalar(mobile ? Math.min(1.1, vw / 3.9) : 1.22);
-      group.current.position.set(mobile ? 0.35 : 0, mobile ? 0.55 : 0, 0);
+      group.current.position.set(0, mobile ? 0.55 : 0, 0);
     }
     if (plane.current) {
       const t = Math.min(0.999, p);

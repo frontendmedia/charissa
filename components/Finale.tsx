@@ -176,7 +176,7 @@ export default function Finale() {
           whileInView={{ opacity: 1, scale: 1 }}
           viewport={{ once: true }}
           transition={{ type: "spring", stiffness: 80 }}
-          className="font-display text-[10vw] font-black uppercase leading-[0.9] md:text-8xl"
+          className="font-display text-[7.4vw] font-black uppercase leading-[0.95] [overflow-wrap:normal] md:text-8xl"
         >
           <T path="finale.title" className="chrome-text" />
         </motion.h2>

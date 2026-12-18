@@ -36,7 +36,7 @@ function Ball({ level }: { level: LevelRef }) {
     if (root.current) {
       const desk = vw > 7;
       root.current.position.x = desk ? -vw * 0.2 : 0;
-      root.current.position.y = desk ? -0.2 : -0.35;
+      root.current.position.y = desk ? -0.2 : -1.05;
       root.current.scale.setScalar(desk ? 1 : Math.min(1, vw / 4.2));
     }
     if (g.current) {

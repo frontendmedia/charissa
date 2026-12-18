@@ -41,7 +41,7 @@ function Inner() {
     <>
       <AnimatePresence>{!opened && <Gate onOpen={() => setOpened(true)} />}</AnimatePresence>
       {(opened || editing) && (
-        <main className="relative">
+        <main className="relative overflow-x-clip">
           <Aurora />
           <ScrollProgress />
           <Hero />

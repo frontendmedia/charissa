@@ -103,7 +103,7 @@ function ItemFields({ base, item }: { base: string; item: TimelineItem }) {
   const { editing } = useEdit();
   if (!editing) return null;
   return (
-    <div className="mb-4 grid grid-cols-2 gap-2 rounded-xl bg-black/40 p-3 md:grid-cols-3">
+    <div className="mb-4 grid grid-cols-1 gap-2 rounded-xl bg-black/40 p-3 sm:grid-cols-2 md:grid-cols-3">
       <Field path={`${base}.date`} label="Datum" type="date" />
       <Field path={`${base}.endDate`} label="Tot (optioneel)" type="date" />
       <Field path={`${base}.dateLabel`} label="Of tekst i.p.v. datum" />
@@ -349,13 +349,13 @@ function Outro() {
 function MonthDivider({ month, num }: { month: string; num: string }) {
   return (
     <div className="relative py-12 pl-14 md:pl-0">
-      <div className="relative z-10 flex items-end gap-3 md:justify-center md:gap-5">
+      <div className="relative z-10 flex flex-col items-start gap-1 md:flex-row md:items-end md:justify-center md:gap-5">
         <motion.span
           initial={{ opacity: 0, y: 10 }}
           whileInView={{ opacity: 1, y: 0 }}
           viewport={{ once: true }}
           transition={{ delay: 0.3 }}
-          className="mb-3 rounded-full border border-pink/40 bg-night px-2.5 py-1 font-display text-[10px] font-bold tracking-[0.2em] text-pink md:mb-6"
+          className="rounded-full border border-pink/40 bg-night px-2.5 py-1 font-display text-[10px] font-bold tracking-[0.2em] text-pink md:mb-6"
         >
           {num} · 2026
         </motion.span>
@@ -365,7 +365,7 @@ function MonthDivider({ month, num }: { month: string; num: string }) {
             whileInView={{ y: "0%", rotate: 0 }}
             viewport={{ once: true, margin: "-60px" }}
             transition={{ duration: 1, ease: [0.2, 0.8, 0.2, 1] }}
-            className="bg-gradient-to-r from-blush via-pink to-lilac bg-clip-text pr-5 font-serif text-7xl capitalize italic leading-[0.95] text-transparent md:text-[9rem]"
+            className="bg-gradient-to-r from-blush via-pink to-lilac bg-clip-text pr-5 font-serif text-[16vw] capitalize italic leading-[0.95] text-transparent sm:text-7xl md:text-[9rem]"
           >
             {month}
           </motion.div>

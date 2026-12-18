@@ -172,7 +172,7 @@ export default function AdminBar() {
           onClick={() => setEditing(!editing)}
           className={`flex items-center gap-2 rounded-full px-4 py-2 font-semibold transition ${editing ? "bg-pink text-white" : "text-soft hover:bg-white/10"}`}
         >
-          ✏️ {editing ? "Bewerken aan" : "Bewerken"}
+          ✏️ <span className="hidden sm:inline">{editing ? "Bewerken aan" : "Bewerken"}</span>
         </button>
         <button
           onClick={async () => {
@@ -184,7 +184,7 @@ export default function AdminBar() {
           disabled={saving}
           className={`relative rounded-full px-4 py-2 font-semibold transition ${dirty ? "bg-white text-night" : "text-soft hover:bg-white/10"}`}
         >
-          {saving ? "Opslaan…" : saved ? "✓ Opgeslagen" : "💾 Opslaan"}
+          {saving ? "…" : saved ? "✓" : "💾"} <span className="hidden sm:inline">{saving ? "Opslaan" : saved ? "Opgeslagen" : "Opslaan"}</span>
           {dirty && <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-pink" />}
         </button>
         <button onClick={() => setSettings(true)} className="rounded-full px-3 py-2 text-soft hover:bg-white/10" title="Instellingen">
