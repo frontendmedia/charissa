@@ -21,13 +21,13 @@ function Settings({ onClose }: { onClose: () => void }) {
   const tracks = content.music.tracks;
   const [store, setStore] = useState<string>("Opslag controleren…");
   useEffect(() => {
-    storageInfo().then((i) =>
+    storageInfo().then((i: { ok: boolean; kind: string; access?: string; direct?: boolean; presigned?: boolean; error?: string }) =>
       setStore(
         !i.ok
           ? `⚠️ ${i.error}`
           : i.kind === "local"
           ? "✓ Lokaal opgeslagen (map data/)"
-          : `✓ Vercel Blob (${i.access === "private" ? "privé" : "openbaar"})${i.direct ? "" : " · grote video's: zet BLOB_READ_WRITE_TOKEN"}`
+          : `✓ Vercel Blob (${i.access === "private" ? "privé" : "openbaar"})${i.direct || i.presigned ? "" : " · grote video's: zet BLOB_READ_WRITE_TOKEN"}`
       )
     );
   }, []);

@@ -61,8 +61,13 @@ export const UPLOAD_DIR = path.join(DATA_DIR, "uploads");
 /** Vult ontbrekende velden aan met de standaardinhoud (handig na updates). */
 /** Teksten die je nooit hebt aangepast (nog precies de oude standaardtekst) krijgen de nieuwe standaardtekst.
  *  Alles wat je zelf hebt veranderd of toegevoegd blijft gewoon staan. */
+const OLD_PLACEHOLDERS = new Set(["Vertel hier wat er gebeurde…", "Nieuw moment", "Losse momentjes"]);
+
 function migrate(saved: unknown, legacy: unknown, fresh: unknown): unknown {
-  if (typeof saved === "string") return saved === legacy && typeof fresh === "string" ? fresh : saved;
+  if (typeof saved === "string") {
+    if (OLD_PLACEHOLDERS.has(saved.trim())) return "";
+    return saved === legacy && typeof fresh === "string" ? fresh : saved;
+  }
   if (Array.isArray(saved)) {
     const byId = (arr: unknown, id: unknown) =>
       Array.isArray(arr) ? arr.find((x) => x && typeof x === "object" && (x as { id?: unknown }).id === id) : undefined;

@@ -65,7 +65,9 @@ function useRaveEngine(list: Track[], allTracks: Track[], spotifyHost: React.Ref
   const bars = useRef<(HTMLDivElement | null)[]>([]);
   const ctrl = useRef<SpotifyController | null>(null);
   const ctrlReady = useRef<Promise<SpotifyController> | null>(null);
-  const sp = useRef({ pos: 0, at: 0, paused: true, duration: 0, start: 0, seekChecked: true, endedFor: "" });
+  const sp = useRef({ pos: 0, at: 0, paused: true, duration: 0, start: 0, seekChecked: true, endedFor: "", startedAt: 0, everPlayed: false, previewFixed: false });
+  /** Melding als Spotify niet (helemaal) wil spelen */
+  const [notice, setNotice] = useState<"" | "preview" | "blocked">("");
   const listRef = useRef(list);
   listRef.current = list;
   const allRef = useRef(allTracks);
@@ -106,13 +108,29 @@ function useRaveEngine(list: Track[], allTracks: Track[], spotifyHost: React.Ref
               st.paused = isPaused;
               st.duration = duration;
               setSpotifyPaused(isPaused);
+              if (!isPaused && position > 0) {
+                st.everPlayed = true;
+                setNotice((n) => (n === "blocked" ? "" : n));
+              }
+              // Niet ingelogd bij Spotify = alleen een fragment van 30 sec.
+              // Ligt het startpunt verder dan dat fragment, dan begint hij gewoon vooraan het fragment (in plaats van meteen door te springen).
+              if (duration > 0 && duration <= 31000 && !st.previewFixed) {
+                st.previewFixed = true;
+                setNotice("preview");
+                if (st.start * 1000 >= duration - 2000) {
+                  st.seekChecked = true;
+                  safe(() => c.seek(0));
+                  return;
+                }
+              }
               // alleen als Spotify het startpunt negeerde: één keer bijsturen
               if (!isPaused && !st.seekChecked) {
                 st.seekChecked = true;
-                if (st.start && Math.abs(position - st.start * 1000) > 4000) c.seek(st.start);
+                if (st.start && st.start * 1000 < duration - 2000 && Math.abs(position - st.start * 1000) > 4000) safe(() => c.seek(st.start));
               }
               const cur = playingRef.current;
-              if (cur?.kind === "spotify" && duration > 0 && position >= duration - 700 && st.endedFor !== cur.id) {
+              const ranLongEnough = performance.now() - st.startedAt > 5000 && st.everPlayed;
+              if (cur?.kind === "spotify" && duration > 0 && position >= duration - 700 && st.endedFor !== cur.id && ranLongEnough) {
                 st.endedFor = cur.id;
                 setTimeout(() => nextRef.current(), 300);
               }
@@ -176,13 +194,28 @@ function useRaveEngine(list: Track[], allTracks: Track[], spotifyHost: React.Ref
       el.current?.pause();
       setPlaying({ id: t.id, kind: "spotify" });
       const start = t.start || 0;
-      sp.current = { ...sp.current, pos: start * 1000, at: performance.now(), start, seekChecked: false, endedFor: "" };
+      sp.current = {
+        ...sp.current,
+        pos: start * 1000,
+        at: performance.now(),
+        start,
+        seekChecked: false,
+        endedFor: "",
+        startedAt: performance.now(),
+        everPlayed: false,
+        previewFixed: false,
+      };
+      setNotice("");
       const c = await ensureController();
       if (!c || playingRef.current?.id !== t.id) return;
       safe(() => {
         c.loadUri(uri, false, start);
         c.play();
       });
+      // Start hij na een paar seconden nog steeds niet? Dan blokkeert de browser automatisch afspelen.
+      setTimeout(() => {
+        if (playingRef.current?.id === t.id && !sp.current.everPlayed) setNotice("blocked");
+      }, 4500);
     },
     [ensureController]
   );
@@ -284,7 +317,7 @@ function useRaveEngine(list: Track[], allTracks: Track[], spotifyHost: React.Ref
   useEffect(() => () => stop(), [stop]);
 
   const active = !!playing && (playing.kind === "mp3" || !spotifyPaused);
-  return { playing, active, beat, level, bars, play, stop, songPos };
+  return { playing, active, beat, level, bars, play, stop, songPos, notice };
 }
 
 /** Tik mee op de maat (in bewerkmodus) om het tempo en de tel vast te leggen */
@@ -369,7 +402,8 @@ export default function Rave() {
   const list = shown.map(({ t }) => t).filter((t) => t.url || spotifyUri(t.spotifyUrl));
   const spotifyHost = useRef<HTMLDivElement>(null);
   const [near, setNear] = useState(false);
-  const { playing, active, beat, level, bars, play, stop, songPos } = useRaveEngine(list, tracks, spotifyHost, near);
+  const { playing, active, beat, level, bars, play, stop, songPos, notice } = useRaveEngine(list, tracks, spotifyHost, near);
+  const showPlayer = notice === "blocked" && playing?.kind === "spotify";
   const [flash, setFlash] = useState(true);
   const [spotifyInput, setSpotifyInput] = useState("");
   const [spotifyStart, setSpotifyStart] = useState("");
@@ -507,7 +541,26 @@ export default function Rave() {
             </div>
 
             {/* Spotify-speler: onzichtbaar, je hoort alleen het nummer */}
-            <div ref={spotifyHost} aria-hidden className="pointer-events-none fixed bottom-0 right-0 -z-10 h-[80px] w-[300px] overflow-hidden opacity-[0.01]" />
+            {playing?.kind === "spotify" && notice === "preview" && (
+              <p className="mb-3 rounded-xl bg-[#1ed760]/10 px-3 py-2 text-[11px] leading-relaxed text-[#9ff0bd]">
+                Je hoort nu een stukje van 30 seconden. Spotify speelt het hele nummer alleen als je in deze browser bent ingelogd op open.spotify.com.
+              </p>
+            )}
+            {showPlayer && (
+              <p className="mb-2 rounded-xl bg-pink/15 px-3 py-2 text-[11px] leading-relaxed text-soft">
+                Spotify start niet vanzelf in deze browser. Tik hieronder even op ▶.
+              </p>
+            )}
+            {/* Spotify-speler: onzichtbaar, behalve als de browser automatisch afspelen blokkeert */}
+            <div
+              ref={spotifyHost}
+              aria-hidden={!showPlayer}
+              className={
+                showPlayer
+                  ? "mb-3 h-[80px] w-full overflow-hidden rounded-xl"
+                  : "pointer-events-none fixed bottom-0 right-0 -z-10 h-[80px] w-[300px] overflow-hidden opacity-[0.01]"
+              }
+            />
 
             {genres.length > 1 && (
               <div className="no-scrollbar -mx-1 mb-3 flex gap-1.5 overflow-x-auto px-1">

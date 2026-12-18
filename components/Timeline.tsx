@@ -25,9 +25,9 @@ const newItem = (kind: TimelineItem["kind"]): TimelineItem => ({
   kind,
   date: "",
   dateLabel: kind === "snapshots" ? "Tussendoor" : "",
-  title: kind === "snapshots" ? "" : "Nieuw moment",
+  title: "",
   location: "",
-  text: kind === "snapshots" ? "" : "Vertel hier wat er gebeurde…",
+  text: "",
   emoji: kind === "snapshots" ? "📷" : "💗",
   tag: "",
   media: [],
@@ -153,12 +153,14 @@ function Moment({ item, index, side }: { item: TimelineItem; index: number; side
             </span>
           )}
         </div>
-        <h3 className="font-serif text-4xl leading-none text-white md:text-5xl">
-          <T path={`${base}.title`} />
-        </h3>
+        {(item.title || editing) && (
+          <h3 className="font-serif text-4xl leading-none text-white md:text-5xl">
+            <T path={`${base}.title`} placeholder="Titel (mag leeg blijven)" />
+          </h3>
+        )}
         {(item.location || editing) && (
           <p className="mt-2 text-sm text-soft/80">
-            📍 <T path={`${base}.location`} placeholder="Locatie" />
+            📍 <T path={`${base}.location`} placeholder="Locatie (mag leeg blijven)" />
           </p>
         )}
         {(item.text || editing) && (

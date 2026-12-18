@@ -12,7 +12,7 @@ export async function GET() {
   }
   try {
     const access = await blobAccess();
-    return NextResponse.json({ kind: "blob", ok: true, access, direct: blobDirectUpload() });
+    return NextResponse.json({ kind: "blob", ok: true, access, direct: blobDirectUpload(), presigned: !blobDirectUpload() && !!process.env.BLOB_STORE_ID });
   } catch (e) {
     return NextResponse.json({ kind: "blob", ok: false, error: (e as Error).message });
   }

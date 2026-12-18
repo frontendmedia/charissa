@@ -1,7 +1,7 @@
 "use client";
-import { upload } from "@vercel/blob/client";
+import { upload, uploadPresigned } from "@vercel/blob/client";
 
-type Info = { kind: "local" | "blob"; ok: boolean; access?: "public" | "private"; direct?: boolean; error?: string };
+type Info = { kind: "local" | "blob"; ok: boolean; access?: "public" | "private"; direct?: boolean; presigned?: boolean; error?: string };
 let infoPromise: Promise<Info> | null = null;
 export function storageInfo(): Promise<Info> {
   if (!infoPromise) {
@@ -67,6 +67,25 @@ export async function uploadFile(original: File, _storage: "blob" | "local", onP
       onUploadProgress: (e) => onProgress?.(Math.round(e.percentage)),
     });
     return access === "public" ? res.url : `/api/blob-media?p=${encodeURIComponent(res.pathname)}`;
+  }
+  if (info.kind === "blob" && info.presigned) {
+    const safe = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
+    const access = info.access || "public";
+    const pathname = `media/${Date.now()}-${Math.random().toString(36).slice(2, 8)}-${safe}`;
+    try {
+      const res = await uploadPresigned(pathname, file, {
+        access,
+        handleUploadUrl: "/api/blob-upload-presigned",
+        multipart: file.size > 25 * 1024 * 1024,
+        contentType: file.type || undefined,
+        onUploadProgress: (e) => onProgress?.(Math.round(e.percentage)),
+      });
+      return access === "public" ? res.url : `/api/blob-media?p=${encodeURIComponent(res.pathname)}`;
+    } catch (e) {
+      // kleine bestanden kunnen ook nog via de server
+      if (file.size < 4 * 1024 * 1024) return serverUpload(file, onProgress);
+      throw e;
+    }
   }
   return serverUpload(file, onProgress);
 }

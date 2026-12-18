@@ -98,6 +98,21 @@ Het geluid staat altijd aan; ze kan het niet uitzetten.
 - Foto's van je telefoon zijn vaak groot. Dat is geen probleem, maar met wifi gaat uploaden sneller.
 - Voor de taart moet ze de microfoon toestaan. Test dit zelf even op je telefoon (in bewerkmodus staat er ook een testknop zonder blazen, alleen voor jou).
 
+## Localhost met je echte online inhoud
+
+Is je Blob-store gekoppeld zonder token (je ziet bij Environment Variables alleen `BLOB_STORE_ID`)? Dan haal je de sleutels zo naar je computer:
+
+```bash
+npm i -g vercel        # eenmalig
+vercel login           # eenmalig
+vercel link            # kies je Charissa-project (eenmalig)
+vercel env pull .env.local
+npm run dev
+```
+
+Vercel schrijft dan `BLOB_STORE_ID` en een tijdelijke `VERCEL_OIDC_TOKEN` in `.env.local`. Die token is ongeveer 12 uur geldig; daarna doe je `vercel env pull .env.local` opnieuw.
+Let op: alles wat je dan op localhost opslaat, staat ook meteen op je echte site.
+
 ## Teksten
 
 Alle standaardteksten zijn informeel en simpel geschreven. Heb je al dingen opgeslagen? Teksten die je zelf hebt aangepast blijven gewoon staan. Alleen teksten die je nooit hebt aangeraakt krijgen automatisch de nieuwe versie.
